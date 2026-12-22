@@ -46,7 +46,7 @@ const caixa = (() => {
 
 function baixaLista(url, avisa) {
   return new Promise((ok, erro) => {
-    const w = new Worker('lista.js?v=1797957612');
+    const w = new Worker('lista.js?v=1797957746');
     w.onmessage = ({ data }) => {
       if (data.lidos) avisa(data.lidos);
       else { w.terminate(); data.erro ? erro(Error(data.erro)) : ok(data.pronto); }
@@ -235,7 +235,7 @@ function comeca(s) {
     pausa: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.2v14H7zM13.8 5H17v14h-3.2z" fill="currentColor"/></svg>',
     toca: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>',
     proximo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14l9-7zM16.5 5h2.5v14h-2.5z" fill="currentColor"/></svg>',
-    lista: T('M4 6.5h13v10H4zM7.5 19.5H20V9.5'), ajuste: T('M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7'),
+    lista: T('M4 6.5h13v10H4zM7.5 19.5H20V9.5'), ajuste: T('M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM15 12a3 3 0 1 1-6 0a3 3 0 0 1 6 0z'),
     som: T('M4 9.5v5h3.5L12 18V6L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11'), mudo: T('M4 9.5v5h3.5L12 18V6L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5'),
     cheia: T('M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'), fecha: T('M6 6l12 12M18 6L6 18'),
   };
@@ -1046,10 +1046,10 @@ function comeca(s) {
   // ---------------------------------------------------------------- as telas do app
   const carregaScript = src => new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = erro; document.body.appendChild(sc); });
   // Os perfis vêm do banco: espera um pouco mais por eles (na segunda visita já estão guardados aqui).
-  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797957612')).then(() => {
+  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797957746')).then(() => {
     /* global Dados */
     Dados.abre = () => listaPronta.then(l => Dados.monta(l.c));
-    return carregaScript('app.js?v=1797957612');
+    return carregaScript('app.js?v=1797957746');
   }).catch(e => { console.error(e); aviso('Não deu para abrir o Europlay. Recarregue a página.', 1e9); });
 }
 })();
