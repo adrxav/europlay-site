@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="estilo.css">
 <style>
   /* Tamanho fixo: o estilo do app cresce com a largura da tela (pensado para TV) e no monitor largo ficava tudo enorme. */
-  html { font-size: 14px !important; }
+  html { font-size: clamp(14px, calc(.5vw + 8px), 21px) !important; }
   @media (max-width: 640px) { html { font-size: 15px !important; } }
   :root { --fundo2: #10131c; --borda: #252b3b; --verde: #2fbf71; --amarelo: #f5b941; }
   body { min-height: 100vh; background: radial-gradient(1200px 600px at 10% -10%, rgb(255 38 30 / .10), transparent 60%), var(--noite); }
@@ -91,7 +91,9 @@
   .gaveta-topo { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: .9rem; padding: 1.1rem 1.3rem; background: rgb(16 19 28 / .95); backdrop-filter: blur(10px); border-bottom: 1px solid var(--borda); }
   .gaveta-topo .inicial { width: 3rem; height: 3rem; font-size: 1.2rem; }
   .gaveta-topo h2 { margin: 0; font-size: 1.2rem; }
-  .gaveta-topo .fecha { margin-left: auto; width: 2.4rem; height: 2.4rem; border-radius: 50%; border: 0; background: rgb(255 255 255 / .08); font-size: 1.3rem; }
+  .gaveta-topo .fecha { margin-left: auto; flex: none; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; padding: 0; border-radius: 50%; border: 0; background: rgb(255 255 255 / .08); }
+  .gaveta-topo .fecha:hover { background: rgb(255 255 255 / .16); }
+  .gaveta-topo .fecha svg { width: 1.05rem; height: 1.05rem; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; fill: none; }
   .gaveta-corpo { padding: 1.2rem 1.3rem 2.5rem; display: grid; gap: 1.4rem; }
   .acoes-cliente { display: flex; flex-wrap: wrap; gap: .5rem; }
   .ficha { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
@@ -264,7 +266,7 @@ async function detalhe(usuario) {
   const blocos = [...perfis.map(p => ({ n: p.n, a: p.a, h: por[p.n.toLowerCase()] })), ...chavesExtras.map(k => ({ n: k || 'Sem perfil (antes dos perfis)', a: null, h: por[k] }))];
   const servidor = (d.servidor || '').replace(/^https?:\/\//, '');
   g.innerHTML = `<div class="gaveta-topo"><span class="inicial">${inicial(d)}</span><div><h2>${esc(d.nome) || esc(d.usuario)}</h2>${d.ativo ? '<span class="pilula on">Ativo</span>' : '<span class="pilula off">Bloqueado</span>'}</div>
-      <button class="fecha" data-fecha aria-label="Fechar">×</button></div>
+      <button class="fecha" data-fecha aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <div class="gaveta-corpo">
       <div class="acoes-cliente">
         <button class="bt cor" data-acao="mensagem">Copiar mensagem de acesso</button>
