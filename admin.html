@@ -74,6 +74,7 @@
   .cliente:hover, .cliente:focus-visible { border-color: var(--borda); background: rgb(255 255 255 / .06); outline: none; }
   .cliente.bloqueado { opacity: .55; }
   .inicial { width: 2.6rem; height: 2.6rem; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; background: linear-gradient(135deg, #ff261e, #8f0f0a); }
+  .inicial.com-foto { background: none; border-radius: .6rem; object-fit: cover; }
   .cliente .nome { font-weight: 700; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cliente .sub { color: var(--cinza); font-size: .82rem; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cliente code { font-size: .9rem; letter-spacing: .08em; color: #fff; background: rgb(255 255 255 / .06); padding: .25rem .5rem; border-radius: .4rem; }
@@ -187,6 +188,8 @@ function haQuanto(d) {
   return 'em ' + new Date(d).toLocaleDateString('pt-BR');
 }
 const inicial = c => esc(((c.nome || c.usuario || '?').trim()[0] || '?').toUpperCase());
+// Foto que o cliente escolheu no app (0 a 7); sem ela, a inicial do nome.
+const foto = c => c.avatar != null && /^[0-7]$/.test(String(c.avatar)) ? `<img class="inicial com-foto" src="avatares/${c.avatar}.png" alt="">` : `<span class="inicial">${inicial(c)}</span>`;
 function avisa(t) { const a = $('#toast'); a.textContent = t; a.hidden = false; clearTimeout(avisa.r); avisa.r = setTimeout(() => { a.hidden = true; }, 2400); }
 function copia(t, ok = 'Copiado!') { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => avisa(ok), () => prompt('Copie:', t)); }
 const mensagem = c => `Seu acesso ao Europlay no computador está liberado!\nEntre em ${site}\nCódigo de acesso: ${c}`;
@@ -221,7 +224,7 @@ function desenha() {
   l.sort(o === 'nome' ? (a, b) => (a.nome || a.usuario).localeCompare(b.nome || b.usuario, 'pt-BR') : o === 'usado' ? (a, b) => t(b.usado) - t(a.usado)
     : o === 'vistos' ? (a, b) => b.vistos - a.vistos : (a, b) => t(b.criado) - t(a.criado));
   $('#clientes').innerHTML = l.map(c => `<button class="cliente ${c.ativo ? '' : 'bloqueado'}" data-abre="${esc(c.usuario)}">
-      <span class="inicial">${inicial(c)}</span>
+      ${foto(c)}
       <span><span class="nome">${esc(c.nome) || esc(c.usuario)}</span><span class="sub">${esc(c.usuario)} · ${haQuanto(c.usado)} · ${c.perfis || 0} perfil${c.perfis === 1 ? '' : 's'} · ${c.vistos || 0} assistidos</span></span>
       <code>${esc(c.codigo)}</code>
       ${!c.ativo ? '<span class="pilula off">Bloqueado</span>' : usouEm(c, 1 / 24) ? '<span class="pilula agora">Usando agora</span>' : '<span class="pilula on">Ativo</span>'}</button>`).join('')
@@ -265,7 +268,7 @@ async function detalhe(usuario) {
   const chavesExtras = Object.keys(por).filter(k => !nomes.some(n => n.toLowerCase() === k));
   const blocos = [...perfis.map(p => ({ n: p.n, a: p.a, h: por[p.n.toLowerCase()] })), ...chavesExtras.map(k => ({ n: k || 'Sem perfil (antes dos perfis)', a: null, h: por[k] }))];
   const servidor = (d.servidor || '').replace(/^https?:\/\//, '');
-  g.innerHTML = `<div class="gaveta-topo"><span class="inicial">${inicial(d)}</span><div><h2>${esc(d.nome) || esc(d.usuario)}</h2>${d.ativo ? '<span class="pilula on">Ativo</span>' : '<span class="pilula off">Bloqueado</span>'}</div>
+  g.innerHTML = `<div class="gaveta-topo">${foto(d)}<div><h2>${esc(d.nome) || esc(d.usuario)}</h2>${d.ativo ? '<span class="pilula on">Ativo</span>' : '<span class="pilula off">Bloqueado</span>'}</div>
       <button class="fecha" data-fecha aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <div class="gaveta-corpo">
       <div class="acoes-cliente">
