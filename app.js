@@ -274,7 +274,7 @@ function poeBanners(l, lanc, alta) {
   // Troca sozinho. Com o foco nos botões espera a pessoa ficar parada, para não trocar o título na hora de apertar.
   if (l.length > 1) gira = setInterval(() => {
     const agora = Date.now(), nosBotoes = area.contains(document.activeElement);
-    if (!document.hidden && scrollY < innerHeight / 3 && agora - desde > 8000 && (!nosBotoes || agora - mexeu > 8000)) mostra(vez + 1);
+    if (!window.seguraBanner && !document.hidden && scrollY < innerHeight / 3 && agora - desde > 8000 && (!nosBotoes || agora - mexeu > 8000)) mostra(vez + 1);
   }, 1000);
 }
 
@@ -706,7 +706,7 @@ let procura = '', escreveBusca = null;
 const TECLADO = 'abcdefghijklmnopqrstuvwxyz1234567890';
 function buscar() {
   document.title = 'Buscar | Europlay';
-  const proprio = deitado();   // TV e tela deitada: o teclado do app; celular em pé: o teclado do aparelho
+  const proprio = !!conta.tv;   // só a TV usa o teclado do app; celular e computador usam o teclado do aparelho
   tela.innerHTML = `<main class="pagina lista busca ${proprio ? 'com-teclado' : ''}"><h1 class="forte">Buscar</h1>
     <div class="lado-busca">${proprio ? `<div class="escrito" aria-live="polite"><span></span><i></i></div>
       <div class="teclado" role="group" aria-label="Teclado">${[...TECLADO].map(c => `<button class="tecla" data-tecla="${c}">${c}</button>`).join('')}
@@ -1121,4 +1121,7 @@ addEventListener('keydown', e => {
   if (conta.tv) modo(true);
   chegou();
 })();
+// Para o site (computador): o que a janela do título, o cartaz e o destaque usam.
+window.EuroplayTelas = { titulo: id => porId[id], montaPedido, dados, minutos, barrinha, paradaEm, limpo, favorita, toca,
+  grupo: (tipo, g) => grupos[tipo].get(g) || [], visto: id => visto[id] };
 })();

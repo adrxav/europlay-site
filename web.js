@@ -46,7 +46,7 @@ const caixa = (() => {
 
 function baixaLista(url, avisa) {
   return new Promise((ok, erro) => {
-    const w = new Worker('lista.js?v=1797952851');
+    const w = new Worker('lista.js?v=1797955371');
     w.onmessage = ({ data }) => {
       if (data.lidos) avisa(data.lidos);
       else { w.terminate(); data.erro ? erro(Error(data.erro)) : ok(data.pronto); }
@@ -155,19 +155,26 @@ function comeca(s) {
 
   // ---------------------------------------------------------------- favoritos e onde parou
   /* Cada coisa é guardada com a hora em que mudou: f:tipo:nome (favorito), c:nome (canal visto),
-     v:filme:nome [segundos, %], v:serie:nome [temporada, episódio], e:chave do episódio [segundos, %].
-     Ao juntar com o banco, vence a mais nova. */
+     v:filme:nome [segundos, %], v:serie:nome [temporada, episódio], e:série|temporada|número [segundos, %].
+     Na frente vai o nome do perfil, igual ao do app ("adrx/f:filme:Nome"); "perfis" é a lista que o app manda,
+     [{n: nome, a: avatar 0-7}]. Ao juntar com o banco, vence a mais nova. */
   const GUARDA = 'ep_marcas_' + s.usuario;
   const marcas = JSON.parse(localStorage.getItem(GUARDA) || '{}');
   let sujas = {}, relogioManda, iniciou = false;
   const salva = () => { try { localStorage.setItem(GUARDA, JSON.stringify(marcas)); } catch (e) { /* sem espaço */ } };
-  function poe(k, v) {
+  let px = '';
+  const SEM_PERFIL = /^[fcvea]:/;
+  const minhas = k => px ? k.startsWith(px) : SEM_PERFIL.test(k);
+  function poe(k, v) { poeCru(px + k, v); }
+  function poeCru(k, v) {
     marcas[k] = sujas[k] = { v, em: Date.now() };
     salva();
     clearTimeout(relogioManda);
     relogioManda = setTimeout(manda, 2500);
   }
-  const vale = k => marcas[k] && marcas[k].v;
+  const vale = k => marcas[px + k] && marcas[px + k].v;
+  const perfisDoApp = () => (marcas.perfis && Array.isArray(marcas.perfis.v) ? marcas.perfis.v : []).filter(p => p && p.n);
+  const chaveEp = (serie, it) => 'e:' + serie + '|' + it.temp + '|' + it.num;
   async function manda() {
     const lote = sujas;
     if (!Object.keys(lote).length) return;
@@ -184,7 +191,8 @@ function comeca(s) {
     if (mudou) { salva(); mostraAvatar(); if (iniciou && !tocando()) diz('marcas', resumo()); }
   }
   const puxa = () => banco('le_marcas', { p_chave: s.chave }).then(r => { if (r) junta(r); }).catch(() => {});
-  const primeiraPuxada = Promise.race([puxa(), new Promise(ok => setTimeout(ok, 4000))]);
+  const primeira = puxa();
+  const primeiraPuxada = Promise.race([primeira, new Promise(ok => setTimeout(ok, 4000))]);
   setInterval(() => { if (!document.hidden) puxa(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) manda(); else puxa(); });
   addEventListener('pagehide', () => { guardaPosicao(); manda(); });
@@ -192,8 +200,9 @@ function comeca(s) {
   /** No formato que as telas recebem do aparelho. */
   function resumo() {
     const j = { filmeFav: [], serieFav: [], canalFav: [], canalVisto: [], filmeVisto: [], serieVista: [] };
-    const itens = Object.entries(marcas).filter(([, x]) => x && x.v).sort((a, b) => b[1].em - a[1].em);
-    for (const [k, { v, em }] of itens) {
+    const itens = Object.entries(marcas).filter(([k, x]) => x && x.v && minhas(k)).sort((a, b) => b[1].em - a[1].em);
+    for (const [kk, { v, em }] of itens) {
+      const k = kk.slice(px.length);
       const q = k.slice(0, 2), r = k.slice(2), i = r.indexOf(':'), tipo = r.slice(0, i), nome = r.slice(i + 1);
       if (q === 'f:' && j[tipo + 'Fav']) j[tipo + 'Fav'].push(nome);
       else if (q === 'c:') j.canalVisto.push([r, em]);
@@ -211,7 +220,7 @@ function comeca(s) {
     const temporadas = [...new Set(l.map(x => x[0]))], episodios = [];
     temporadas.forEach((tn, s) => {
       l.filter(x => x[0] === tn).forEach((x, e) => {
-        const nomeTemp = tn ? 'Temporada ' + tn : 'Especiais', k = nome + nomeTemp + x[2], p = vale('e:' + k);
+        const nomeTemp = tn ? 'Temporada ' + tn : 'Especiais', k = nome + nomeTemp + x[2], p = vale(chaveEp(nome, { temp: tn, num: x[1] }));
         episodios.push({ t: x[2], tn: nomeTemp, s, e, k, temp: tn, num: x[1], id: x[3], x: x[4], img: x[5] || capa, pos: p ? p[0] : 0, pro: p ? p[1] : 0 });
       });
     });
@@ -219,15 +228,87 @@ function comeca(s) {
   }
 
   // ---------------------------------------------------------------- vídeo
-  const sala = html(`<div id="sala" hidden>
+  // O mesmo player do app: voltar e "desde o início" no alto, o nome à direita; embaixo pausa, tempo, barra e os botões.
+  const T = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const IS = {
+    volta: T('M19 12H5M11 6l-6 6 6 6'), inicio: T('M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4'),
+    pausa: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.2v14H7zM13.8 5H17v14h-3.2z" fill="currentColor"/></svg>',
+    toca: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>',
+    proximo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14l9-7zM16.5 5h2.5v14h-2.5z" fill="currentColor"/></svg>',
+    lista: T('M4 6.5h13v10H4zM7.5 19.5H20V9.5'), ajuste: T('M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7'),
+    som: T('M4 9.5v5h3.5L12 18V6L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11'), mudo: T('M4 9.5v5h3.5L12 18V6L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5'),
+    cheia: T('M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'), fecha: T('M6 6l12 12M18 6L6 18'),
+  };
+  const sala = html(`<div id="sala" tabindex="-1" hidden>
       <video playsinline preload="auto"></video>
-      <div class="barra-sala">
-        <button class="bt" data-sala="volta" aria-label="Voltar">← Voltar</button>
-        <strong class="nome-sala"></strong>
-        <span class="botoes-sala"></span>
+      <div class="girando-sala" hidden></div>
+      <div class="controles-sala">
+        <div class="topo-sala"><button class="rd-sala" data-sala="volta" aria-label="Sair do vídeo">${IS.volta}</button><button class="rd-sala" data-sala="inicio" aria-label="Assistir desde o início">${IS.inicio}</button><strong class="nome-sala forte"></strong></div>
+        <div class="baixo-sala">
+          <div class="linha-sala"><button class="rd-sala grande" data-sala="pausa" aria-label="Pausar">${IS.pausa}</button>
+            <span class="tempo-sala">0:00</span><input class="barra-sala" type="range" min="0" max="1000" value="0" aria-label="Posição do vídeo"><span class="total-sala"></span><span class="aovivo-sala">AO VIVO</span></div>
+          <div class="fila-sala"></div>
+        </div>
       </div>
+      <button class="seguinte-sala" data-sala="1" hidden></button>
+      <div class="painel-sala" hidden></div>
       <p class="falha-sala" role="alert" hidden></p>
     </div>`), video = $('video', sala);
+  const hora = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+  let preenche = false, arrastando = false;
+  function botoesSala() {
+    const vivo = pedido.tipo === 'canal', serie = pedido.tipo === 'serie';
+    sala.classList.toggle('vivo', vivo);
+    $('.fila-sala').innerHTML = (serie && pedido.i < pedido.itens.length - 1 ? `<button class="pilula-sala" data-sala="1">${IS.proximo}<span>Próximo episódio</span></button>` : '')
+      + (pedido.itens.length > 1 ? `<button class="pilula-sala" data-sala="lista">${IS.lista}<span>${vivo ? 'Canais' : 'Episódios'}</span></button>` : '')
+      + `<button class="pilula-sala so-icone" data-sala="som" aria-label="Som">${video.muted ? IS.mudo : IS.som}</button><input class="volume-sala" type="range" min="0" max="100" value="${Math.round(video.volume * 100)}" aria-label="Volume">`
+      + `<button class="pilula-sala so-icone" data-sala="opcoes" aria-label="Opções do vídeo">${IS.ajuste}</button>`
+      + `<button class="pilula-sala so-icone" data-sala="cheia" aria-label="Tela cheia">${IS.cheia}</button>`;
+  }
+  function atualizaSala() {
+    const d = video.duration, ok = isFinite(d) && d > 0;
+    if (!arrastando) { $('.tempo-sala').textContent = hora(video.currentTime); if (ok) $('.barra-sala').value = Math.round(video.currentTime / d * 1000); }
+    $('.total-sala').textContent = ok ? hora(d) : '';
+    const b = $('.barra-sala'), v = ok ? video.currentTime / d * 100 : 0;
+    let buf = 0; try { if (ok && video.buffered.length) buf = video.buffered.end(video.buffered.length - 1) / d * 100; } catch (e) { /* sem dados */ }
+    b.style.setProperty('--feito', v + '%'); b.style.setProperty('--buf', buf + '%');
+    // Fim do episódio (créditos): oferece o próximo, como no app.
+    const resta = ok ? d - video.currentTime : 1e9, seg = $('.seguinte-sala');
+    const oferece = tocando() && pedido && pedido.tipo === 'serie' && pedido.i < pedido.itens.length - 1 && resta < Math.min(40, d * 0.05) && !video.paused;
+    seg.hidden = !oferece;
+    if (oferece) seg.textContent = 'Próximo episódio em ' + Math.ceil(resta) + ' s';
+  }
+  video.addEventListener('timeupdate', atualizaSala);
+  video.addEventListener('durationchange', atualizaSala);
+  video.addEventListener('progress', atualizaSala);
+  const pintaPausa = () => { const b = $('[data-sala="pausa"]'); b.innerHTML = video.paused ? IS.toca : IS.pausa; b.setAttribute('aria-label', video.paused ? 'Tocar' : 'Pausar'); if (video.paused) mostraBarra(); };
+  video.addEventListener('play', pintaPausa);
+  video.addEventListener('pause', pintaPausa);
+  video.addEventListener('waiting', () => { $('.girando-sala').hidden = false; });
+  ['playing', 'canplay', 'error', 'emptied'].forEach(ev => video.addEventListener(ev, () => { $('.girando-sala').hidden = true; }));
+  video.addEventListener('volumechange', () => { const b = $('[data-sala="som"]'), r = $('.volume-sala'); if (b) b.innerHTML = video.muted || !video.volume ? IS.mudo : IS.som; if (r) r.value = video.muted ? 0 : Math.round(video.volume * 100); localStorage.setItem('ep_volume', video.volume); });
+  video.volume = Math.min(1, Math.max(0, +(localStorage.getItem('ep_volume') || 1)));
+  sala.addEventListener('input', e => {
+    if (e.target.matches('.barra-sala')) { arrastando = true; const d = video.duration; if (isFinite(d)) { $('.tempo-sala').textContent = hora(d * e.target.value / 1000); e.target.style.setProperty('--feito', e.target.value / 10 + '%'); } }
+    else if (e.target.matches('.volume-sala')) { video.volume = e.target.value / 100; video.muted = !+e.target.value; }
+  });
+  sala.addEventListener('change', e => { if (e.target.matches('.barra-sala')) { arrastando = false; const d = video.duration; if (isFinite(d)) video.currentTime = d * e.target.value / 1000; } });
+  function painelSala(tipo) {
+    const pn = $('.painel-sala');
+    if (!tipo) { pn.hidden = true; pn.innerHTML = ''; return; }
+    if (tipo === 'lista') {
+      pn.innerHTML = `<div class="cabeca-painel"><h2 class="forte">${pedido.tipo === 'canal' ? 'Canais' : 'Episódios'}</h2><button class="rd-sala" data-sala="fechapainel" aria-label="Fechar">${IS.fecha}</button></div>
+        <div class="itens-painel">${pedido.itens.map((x, i) => `<button class="item-painel ${i === pedido.i ? 'agora' : ''}" data-vai="${i}">${esc(x.tn && pedido.tipo === 'serie' ? (x.t || x.n) : x.n || x.nome || '')}${pedido.tipo === 'serie' && x.temp != null ? `<small>T${x.temp} E${x.num}</small>` : ''}</button>`).join('')}</div>`;
+    } else {
+      const vel = video.playbackRate;
+      pn.innerHTML = `<div class="cabeca-painel"><h2 class="forte">Opções</h2><button class="rd-sala" data-sala="fechapainel" aria-label="Fechar">${IS.fecha}</button></div>
+        <div class="itens-painel">${pedido.tipo === 'canal' ? '' : `<p class="rotulo-painel">Velocidade</p><div class="velocidades">${[0.5, 0.75, 1, 1.25, 1.5, 2].map(v => `<button class="item-painel ${v === vel ? 'agora' : ''}" data-vel="${v}">${String(v).replace('.', ',')}x${v === 1 ? ' (normal)' : ''}</button>`).join('')}</div>`}
+          <button class="item-painel" data-preenche>${preenche ? 'Mostrar a imagem inteira' : 'Preencher a tela'}</button></div>`;
+    }
+    pn.hidden = false;
+    ($('.agora', pn) || $('button', pn)).focus();
+    const a = $('.agora', pn); if (a) a.scrollIntoView({ block: 'center' });
+  }
   let pedido = null, item = null, modo = '', hls = null, relogioBarra, ultimaGuarda = 0;
   const tocando = () => modo === 'cheio';
   const enc = encodeURIComponent;
@@ -250,9 +331,9 @@ function comeca(s) {
       video.src = url;
     }
     if (pos > 5) video.addEventListener('loadedmetadata', () => { video.currentTime = pos; }, { once: true });
-    toca();
+    tocaVideo();
   }
-  function toca() {
+  function tocaVideo() {
     video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
   }
   function falhou() {
@@ -275,20 +356,20 @@ function comeca(s) {
     const seg = Math.floor(video.currentTime), pro = Math.min(100, Math.round(video.currentTime / video.duration * 100));
     if (seg < 5) return;
     if (pedido.tipo === 'filme') poe('v:filme:' + pedido.nome, [seg, pro]);
-    else { poe('v:serie:' + pedido.nome, [item.s, item.e]); poe('e:' + item.k, [seg, pro]); }
+    else { poe('v:serie:' + pedido.nome, [item.s, item.e]); poe(chaveEp(pedido.nome, item), [seg, pro]); }
   }
   function mostraBarra() {
     sala.classList.add('mexeu');
     clearTimeout(relogioBarra);
-    relogioBarra = setTimeout(() => { if (!video.paused) sala.classList.remove('mexeu'); }, 3000);
+    relogioBarra = setTimeout(() => { if (!video.paused && $('.painel-sala').hidden && !arrastando) sala.classList.remove('mexeu'); }, 3500);
   }
   function abreItem(i, pos) {
     pedido.i = i;
     item = pedido.itens[i];
     $('.nome-sala').textContent = pedido.tipo === 'filme' ? item.n || pedido.nome : item.n || '';
-    const b = $('.botoes-sala');
-    b.innerHTML = pedido.tipo === 'canal' ? '<button class="bt" data-sala="-1">◀ Canal anterior</button><button class="bt" data-sala="1">Próximo canal ▶</button>'
-      : pedido.tipo === 'serie' && i < pedido.itens.length - 1 ? '<button class="bt" data-sala="1">Próximo episódio ▶</button>' : '';
+    botoesSala();
+    painelSala();
+    $('.barra-sala').value = 0; $('.tempo-sala').textContent = '0:00'; $('.total-sala').textContent = '';
     if (pedido.tipo === 'canal') poe('c:' + item.nome, 1);
     carrega(endereco(pedido.tipo, item), pos);
     mostraBarra();
@@ -298,7 +379,7 @@ function comeca(s) {
     const i = pedido.i + d;
     if (i < 0 || i >= pedido.itens.length) return false;
     guardaPosicao();
-    const p = pedido.tipo === 'serie' ? vale('e:' + pedido.itens[i].k) : null;
+    const p = pedido.tipo === 'serie' ? vale(chaveEp(pedido.nome, pedido.itens[i])) : null;
     abreItem(i, p && p[1] < 95 ? p[0] : 0);
     return true;
   }
@@ -308,17 +389,20 @@ function comeca(s) {
     modo = 'cheio';
     sala.className = 'cheio';
     sala.hidden = false;
-    video.controls = true;
+    video.controls = false;
     video.muted = false;
+    video.style.objectFit = preenche ? 'cover' : 'contain';
     if (document.documentElement.requestFullscreen && !document.fullscreenElement) sala.requestFullscreen().catch(() => {});
     // O "voltar" do navegador fecha o vídeo e não mexe nas telas de trás.
     if (!(history.state && history.state.sala)) history.pushState(Object.assign({}, history.state, { sala: 1 }), '');
-    if (veio) { item = p.itens[p.i]; abreItemSemCarregar(); toca(); } else abreItem(p.i, p.pos || 0);
-    video.focus();
+    if (veio) { item = p.itens[p.i]; abreItemSemCarregar(); tocaVideo(); } else abreItem(p.i, p.pos || 0);
+    sala.focus();
   }
   function abreItemSemCarregar() {
     $('.nome-sala').textContent = item.n || pedido.nome;
-    $('.botoes-sala').innerHTML = pedido.tipo === 'serie' && pedido.i < pedido.itens.length - 1 ? '<button class="bt" data-sala="1">Próximo episódio ▶</button>' : '';
+    botoesSala();
+    painelSala();
+    atualizaSala();
     mostraBarra();
   }
   function fecha() {
@@ -338,6 +422,8 @@ function comeca(s) {
     video.load();
     sala.hidden = true;
     sala.className = '';
+    painelSala();
+    $('.seguinte-sala').hidden = true;
   }
   function previa(p) {
     if (tocando()) return;
@@ -348,15 +434,31 @@ function comeca(s) {
     sala.hidden = false;
     video.controls = false;
     video.muted = false;
+    video.style.objectFit = '';
     carrega(endereco(p.tipo, p.item), p.pos || 0);
   }
   function paraPrevia() { if (modo === 'atras') para(); }
 
+  const telaCheia = () => (document.fullscreenElement ? document.exitFullscreen() : sala.requestFullscreen()).catch(() => {});
   sala.addEventListener('click', e => {
-    const b = e.target.closest('[data-sala]');
-    if (!b) return;
-    if (b.dataset.sala === 'volta') fecha(); else proximo(+b.dataset.sala);
+    if (!tocando()) return;
+    mostraBarra();
+    const b = e.target.closest('[data-sala]'), vai = e.target.closest('[data-vai]'), vel = e.target.closest('[data-vel]');
+    if (vai) { const i = +vai.dataset.vai; painelSala(); if (i !== pedido.i) { guardaPosicao(); const p = pedido.tipo === 'serie' ? vale(chaveEp(pedido.nome, pedido.itens[i])) : null; abreItem(i, p && p[1] < 95 ? p[0] : 0); } return; }
+    if (vel) { video.playbackRate = +vel.dataset.vel; painelSala(); return; }
+    if (e.target.closest('[data-preenche]')) { preenche = !preenche; video.style.objectFit = preenche ? 'cover' : 'contain'; painelSala(); return; }
+    if (!b) { if (e.target === video || e.target.closest('.controles-sala') === e.target) { if (!$('.painel-sala').hidden) painelSala(); else if (sala.classList.contains('mexeu')) video.paused ? tocaVideo() : video.pause(); } return; }
+    const o = b.dataset.sala;
+    if (o === 'volta') fecha();
+    else if (o === 'inicio') { video.currentTime = 0; tocaVideo(); }
+    else if (o === 'pausa') video.paused ? tocaVideo() : video.pause();
+    else if (o === 'lista' || o === 'opcoes') painelSala($('.painel-sala').hidden ? o : null);
+    else if (o === 'fechapainel') painelSala();
+    else if (o === 'som') video.muted = !video.muted;
+    else if (o === 'cheia') telaCheia();
+    else proximo(+o);
   });
+  sala.addEventListener('dblclick', e => { if (e.target === video || e.target.matches('.controles-sala')) telaCheia(); });
   sala.addEventListener('mousemove', mostraBarra);
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && tocando()) mostraBarra(); });
   // Com o vídeo aberto, as teclas são dele: as telas de trás não andam.
@@ -365,11 +467,14 @@ function comeca(s) {
     e.stopImmediatePropagation();
     mostraBarra();
     const k = e.key;
-    if (k === 'Escape' || k === 'Backspace' || k === 'BrowserBack') { if (!document.fullscreenElement) { e.preventDefault(); fecha(); } }
-    else if (k === ' ' || k === 'k' || k === 'Enter') { if (e.target.closest && e.target.closest('button')) return; e.preventDefault(); video.paused ? toca() : video.pause(); }
-    else if (k === 'ArrowRight' || k === 'ArrowLeft') { if (pedido.tipo !== 'canal') { e.preventDefault(); video.currentTime = Math.max(0, video.currentTime + (k === 'ArrowRight' ? 10 : -10)); } }
-    else if (k === 'ArrowUp' || k === 'ArrowDown') { if (pedido.tipo === 'canal') { e.preventDefault(); proximo(k === 'ArrowUp' ? -1 : 1); } }
-    else if (k === 'f') { e.preventDefault(); document.fullscreenElement ? document.exitFullscreen() : sala.requestFullscreen().catch(() => {}); }
+    const noPainel = !$('.painel-sala').hidden, emBotao = e.target.closest && e.target.closest('button, input');
+    if (k === 'Escape' || k === 'Backspace' || k === 'BrowserBack') { e.preventDefault(); if (noPainel) painelSala(); else if (!document.fullscreenElement) fecha(); }
+    else if (noPainel) { if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); const bs = [...$('.painel-sala').querySelectorAll('button')], i = bs.indexOf(document.activeElement); (bs[Math.min(bs.length - 1, Math.max(0, i + (k === 'ArrowDown' ? 1 : -1)))] || bs[0]).focus(); } }
+    else if (k === ' ' || k === 'k' || k === 'Enter') { if (emBotao) return; e.preventDefault(); video.paused ? tocaVideo() : video.pause(); }
+    else if (k === 'ArrowRight' || k === 'ArrowLeft') { if (pedido.tipo !== 'canal' && !(emBotao && e.target.type === 'range')) { e.preventDefault(); video.currentTime = Math.max(0, video.currentTime + (k === 'ArrowRight' ? 10 : -10)); } }
+    else if (k === 'ArrowUp' || k === 'ArrowDown') { if (pedido.tipo === 'canal') { e.preventDefault(); proximo(k === 'ArrowUp' ? -1 : 1); } else if (!emBotao) { e.preventDefault(); video.volume = Math.min(1, Math.max(0, video.volume + (k === 'ArrowUp' ? 0.1 : -0.1))); video.muted = false; } }
+    else if (k === 'f') { e.preventDefault(); telaCheia(); }
+    else if (k === 'm') { e.preventDefault(); video.muted = !video.muted; }
     else if (k === 'n') { e.preventDefault(); proximo(1); }
   }, true);
   addEventListener('popstate', () => { if (tocando() && !(history.state && history.state.sala)) fecha(); });
@@ -381,13 +486,24 @@ function comeca(s) {
     marcas: () => { primeiraPuxada.then(() => { iniciou = true; diz('marcas', resumo()); }); },
     favorito: (tipo, nome, sim) => { poe('f:' + tipo + ':' + nome, sim ? 1 : 0); diz('marcas', resumo()); },
     esquece: (tipo, nome) => { poe('v:' + tipo + ':' + nome, 0); diz('marcas', resumo()); },
-    detalhe: (chave, tipo, num, nome) => { listaPronta.then(() => diz('detalhe', { chave, d: detalhe(tipo, num, nome) }), () => diz('detalhe', { chave, d: null })); },
-    toca: j => tocaPedido(JSON.parse(j)),
+    detalhe: (chave, tipo, num, nome) => {
+      listaPronta.then(() => (tipo === 'filme' && num ? infoDoFilme(num) : detalhe(tipo, num, nome))).then(d => diz('detalhe', { chave, d }), () => diz('detalhe', { chave, d: null }));
+    },
+    toca: j => {
+      const p = JSON.parse(j);
+      // Veio do "Assistir" da janela do título: continua do ponto em que o vídeo de cima estava.
+      if (deJanela && deJanela.nome === p.nome && p.itens[p.i] && p.itens[p.i].id === deJanela.id) p.pos = deJanela.pos;
+      deJanela = null;
+      // Sem voltar no histórico: o player põe o dele agora, e um "voltar" atrasado o fecharia.
+      if (modal) { fechaJanela(true); history.replaceState(Object.assign({}, history.state, { janela: 0 }), ''); }
+      sobre = null; fechaCartao(); paraVideoPc();
+      tocaPedido(p);
+    },
     previa: j => previa(JSON.parse(j)),
     paraPrevia,
     paraClipe: () => {},
     vitrine: () => {},
-    perfis: () => escolheAvatar(),
+    perfis: () => { telaPerfis(false); },
     confereSenha: () => false,
     trailer: id => open('https://www.youtube.com/watch?v=' + enc(id), '_blank', 'noopener'),
     compartilha: txt => {
@@ -404,38 +520,408 @@ function comeca(s) {
     },
   };
 
-  // ---------------------------------------------------------------- avatar (os mesmos 8 desenhos do app; a escolha vale em todo computador)
-  const avatar = () => { const a = vale('a:avatar'); return a >= 1 && a <= 8 ? a - 1 : 0; };
+  // ---------------------------------------------------------------- perfis: os mesmos do app (nome e um dos 8 avatares)
+  const QUEM = 'ep_perfil_' + s.usuario, MAXIMO = 4;
+  const prefixoDe = n => n.trim().toLowerCase() + '/';
+  const av = a => (a >= 0 && a <= 7 ? a : 0);
+  const meuPerfil = () => perfisDoApp().find(p => prefixoDe(p.n) === px);
+  const avatar = () => {
+    const m = meuPerfil();
+    if (m) return av(m.a);
+    const a = vale('a:avatar'); return a >= 1 && a <= 8 ? a - 1 : 0;
+  };
   function mostraAvatar() {
     document.querySelectorAll('img[src$="avatar.png"], img[data-avatar]').forEach(i => { i.dataset.avatar = 1; i.src = 'avatares/' + avatar() + '.png'; });
   }
-  let janela = null;
-  function escolheAvatar() {
-    if (janela) return;
-    janela = html(`<div class="janela-perfil" role="dialog" aria-modal="true" aria-label="Seu perfil"><div class="caixa-perfil">
-        <h2>${esc(conta.perfil)}</h2><p>Escolha o seu avatar</p>
-        <div class="avatares">${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<button data-av="${i}" aria-pressed="${i === avatar()}" aria-label="Avatar ${i + 1}"><img src="avatares/${i}.png" alt=""></button>`).join('')}</div>
-        <div class="acoes-perfil"><button class="bt" data-fecha>Fechar</button><button class="bt" data-sai>Sair da conta</button></div>
-      </div></div>`);
-    const fecha = () => { if (janela) janela.remove(); janela = null; };
+  // Sem perfis vindos do app: um só, o da conta.
+  const naTela = () => { const l = perfisDoApp(); return l.length ? l.map(p => ({ n: p.n, a: av(p.a) })) : [{ n: s.nome || s.usuario, a: avatar(), sozinho: true }]; };
+  const gravaPerfis = l => poeCru('perfis', l.map(p => ({ n: p.n, a: av(p.a) })));
+
+  const ICONE = {
+    mais: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>',
+    lapis: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/></svg>',
+  };
+  let quem = null, janela = null;
+  /** Tela "Quem está assistindo?". No começo devolve o perfil escolhido; aberta pelo ícone, troca de perfil. */
+  function telaPerfis(comeco) {
+    if (quem) return Promise.resolve();
+    return new Promise(ok => {
+      let gerenciando = false;
+      quem = html(`<div class="quem" role="dialog" aria-modal="true" aria-labelledby="quem-titulo">
+          <img class="quem-logo" src="img/logo.png" alt="Europlay">
+          <div class="quem-meio"><h1 id="quem-titulo"></h1><div class="quem-lista"></div>
+            <button class="quem-gerencia" data-gerencia></button></div></div>`);
+      document.documentElement.classList.add('com-quem');
+      const desenha = foco => {
+        const l = naTela();
+        quem.classList.toggle('gerenciando', gerenciando);
+        $('#quem-titulo', quem).textContent = gerenciando ? 'Gerenciar perfis' : 'Quem está assistindo?';
+        $('.quem-lista', quem).innerHTML = l.map((p, i) => `<button class="quem-perfil" data-i="${i}" aria-label="${esc(p.n)}${gerenciando ? ' — editar' : ''}">
+            <span class="quem-foto"><img src="avatares/${p.a}.png" alt=""><span class="quem-lapis">${ICONE.lapis}</span></span><span class="quem-nome">${esc(p.n)}</span></button>`).join('')
+          + (l.length < MAXIMO && !gerenciando ? `<button class="quem-perfil quem-novo" data-novo><span class="quem-foto">${ICONE.mais}</span><span class="quem-nome">Adicionar perfil</span></button>` : '');
+        $('.quem-gerencia', quem).innerHTML = gerenciando ? 'Concluído' : ICONE.lapis + '<span>Gerenciar perfis</span>';
+        ($(foco || '[data-i]', quem) || $('[data-i]', quem)).focus();
+      };
+      const fecha = nome => { quem.remove(); quem = null; document.documentElement.classList.remove('com-quem'); ok(nome); };
+      const escolhe = p => {
+        const nome = p.sozinho ? null : p.n;
+        if (comeco) { if (nome) localStorage.setItem(QUEM, nome); return fecha(nome); }
+        if ((nome ? prefixoDe(nome) : '') === px) return fecha();
+        localStorage.setItem(QUEM, nome || '');
+        manda();
+        location.replace(location.pathname + location.search);   // entra no outro perfil pelo início
+      };
+      quem.addEventListener('click', e => {
+        const b = e.target.closest('[data-i]');
+        if (b) { const p = naTela()[+b.dataset.i]; if (gerenciando) editaPerfil(p, () => desenha(`[data-i="${b.dataset.i}"]`)); else escolhe(p); }
+        else if (e.target.closest('[data-novo]')) editaPerfil(null, () => desenha('[data-novo]'));
+        else if (e.target.closest('[data-gerencia]')) { gerenciando = !gerenciando; desenha('[data-gerencia]'); }
+      });
+      quem.fechaComEsc = () => { if (gerenciando) { gerenciando = false; desenha(); } else if (!comeco) fecha(); };
+      desenha(`[data-i="${Math.max(0, naTela().findIndex(p => (p.sozinho ? '' : prefixoDe(p.n)) === px))}"]`);
+    });
+  }
+
+  /** Janela para criar um perfil (p = null) ou trocar o avatar de um que já existe. */
+  function editaPerfil(p, depois) {
+    const l = naTela(), novo = !p;
+    const livre = [0, 1, 2, 3, 4, 5, 6, 7].find(i => !l.some(x => x.a === i));
+    let escolhido = novo ? (livre === undefined ? 0 : livre) : p.a;
+    janela = html(`<div class="janela-perfil" role="dialog" aria-modal="true" aria-label="${novo ? 'Adicionar perfil' : 'Editar ' + esc(p.n)}"><form class="caixa-perfil">
+        <h2>${novo ? 'Adicionar perfil' : esc(p.n)}</h2>
+        ${novo ? '<input class="campo-perfil" name="nome" maxlength="20" autocomplete="off" placeholder="Nome" aria-label="Nome do perfil" required><p class="erro-perfil" role="alert"></p>' : ''}
+        <p>Escolha o avatar</p>
+        <div class="avatares">${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<button type="button" data-av="${i}" aria-pressed="${i === escolhido}" aria-label="Avatar ${i + 1}"><img src="avatares/${i}.png" alt=""></button>`).join('')}</div>
+        <div class="acoes-perfil"><button type="button" class="bt" data-fecha>Cancelar</button><button class="bt bt-claro">${novo ? 'Criar perfil' : 'Salvar'}</button></div>
+      </form></div>`);
+    const caixa = $('form', janela), fecha = () => { janela.remove(); janela = null; depois(); };
+    janela.fecha = fecha;
     janela.addEventListener('click', e => {
       const b = e.target.closest('[data-av]');
-      if (b) { poe('a:avatar', +b.dataset.av + 1); mostraAvatar(); fecha(); aviso('Avatar trocado'); }
-      else if (e.target.closest('[data-sai]')) { if (confirm(`Sair da conta ${conta.perfil} neste computador?`)) sai(s.usuario); }
+      if (b) { escolhido = +b.dataset.av; janela.querySelectorAll('[data-av]').forEach(x => x.setAttribute('aria-pressed', x === b)); }
       else if (e.target.closest('[data-fecha]') || e.target === janela) fecha();
     });
-    janela.addEventListener('keydown', e => { e.stopImmediatePropagation(); if (e.key === 'Escape') fecha(); });
-    $('[aria-pressed="true"]', janela).focus();
+    caixa.addEventListener('submit', e => {
+      e.preventDefault();
+      if (novo) {
+        const nome = caixa.nome.value.trim().replace(/\s+/g, ' '), erro = $('.erro-perfil', caixa);
+        if (!nome) { erro.textContent = 'Escreva um nome.'; return; }
+        if (nome.includes('/')) { erro.textContent = 'O nome não pode ter "/".'; return; }
+        if (l.some(x => x.n.trim().toLowerCase() === nome.toLowerCase())) { erro.textContent = 'Já existe um perfil com esse nome.'; return; }
+        // O perfil da conta (sem nome) vira o primeiro da lista, com o que já estava marcado nele.
+        gravaPerfis([...l.map(x => ({ n: x.n, a: x.a })), { n: nome, a: escolhido }]);
+      } else if (p.sozinho) {
+        poe('a:avatar', escolhido + 1);
+      } else {
+        gravaPerfis(l.map(x => (x.n === p.n ? { n: x.n, a: escolhido } : x)));
+      }
+      mostraAvatar();
+      fecha();
+    });
+    (novo ? caixa.nome : $('[aria-pressed="true"]', janela)).focus();
   }
-  addEventListener('keydown', e => { if (janela) { e.stopImmediatePropagation(); if (e.key === 'Escape') { janela.remove(); janela = null; } } }, true);
+
+  // Com a janela do título aberta, as setas não mexem nas telas de trás; Esc fecha.
+  addEventListener('keydown', e => {
+    if (!modal || tocando() || quem || janela) return;
+    e.stopImmediatePropagation();
+    if (e.key === 'Escape' || e.key === 'Backspace' && e.target.tagName !== 'INPUT') { e.preventDefault(); fechaJanela(); }
+  }, true);
+  // Com a tela de perfis aberta, as teclas são dela: as telas de trás não andam.
+  addEventListener('keydown', e => {
+    if (!quem && !janela) return;
+    e.stopImmediatePropagation();
+    if (e.key === 'Escape') { e.preventDefault(); if (janela) janela.fecha(); else quem.fechaComEsc(); return; }
+    if (!e.key.startsWith('Arrow') || (e.target.tagName === 'INPUT' && /Left|Right/.test(e.key))) return;
+    const camada = janela || quem, bts = [...camada.querySelectorAll('button')].filter(b => b.offsetWidth);
+    const i = bts.indexOf(document.activeElement), d = /Right|Down/.test(e.key) ? 1 : -1;
+    e.preventDefault();
+    (bts[i < 0 ? 0 : (i + d + bts.length) % bts.length] || bts[0]).focus();
+  }, true);
+
+  // ---------------------------------------------------------------- quem está assistindo
+  function usaPerfil(nome) {
+    px = nome ? prefixoDe(nome) : '';
+    conta.perfil = nome || s.nome || s.usuario;
+    conta.idPerfil = s.usuario + (nome ? '/' + nome : '');
+    // O que foi marcado no site antes dos perfis vai para o primeiro perfil da lista, sem passar por cima de nada.
+    const MUDOU = 'ep_mudou_' + s.usuario, l = perfisDoApp();
+    if (px && l.length && prefixoDe(l[0].n) === px && !localStorage.getItem(MUDOU)) {
+      for (const k of Object.keys(marcas)) {
+        if (!SEM_PERFIL.test(k) || k.startsWith('a:') || k.startsWith('e:') || marcas[px + k]) continue;   // episódios antigos usavam outra chave
+        marcas[px + k] = sujas[px + k] = { v: marcas[k].v, em: 2 };
+      }
+      localStorage.setItem(MUDOU, 1);
+      salva(); manda();
+    }
+    mostraAvatar();
+  }
+  function quemAssiste() {
+    const l = perfisDoApp(), salvo = localStorage.getItem(QUEM);
+    if (!l.length) return Promise.resolve(null);
+    const ja = l.find(p => p.n === salvo);
+    if (ja) return Promise.resolve(ja.n);
+    if (l.length === 1) return Promise.resolve(l[0].n);
+    return telaPerfis(true);
+  }
   mostraAvatar();
+
+  // ---------------------------------------------------------------- dados do filme no servidor (sinopse, capa larga, trailer)
+  const texto = (i, ...k) => { for (const x of k) if (i[x] != null && String(i[x]).trim() && String(i[x]) !== 'null') return String(i[x]).trim(); return ''; };
+  async function infoDoFilme(num) {
+    const base = (lista && lista.base) || credenciais.base;
+    const url = semHttps(`${base}/player_api.php?username=${enc(credenciais.u)}&password=${enc(credenciais.p)}&action=get_vod_info&vod_id=${enc(num)}`);
+    for (let n = 0; n < 4; n++) {   // o servidor às vezes responde 404 e na tentativa seguinte responde certo
+      try { const r = await fetch(url); if (r.ok) { const i = (await r.json()).info || {}, f = Array.isArray(i.backdrop_path) ? i.backdrop_path[0] : i.backdrop_path;
+        return { fundo: /^https?:/.test(f || '') ? f : '', sinopse: texto(i, 'plot', 'description'), elenco: texto(i, 'cast', 'actors'), direcao: texto(i, 'director'), genero: texto(i, 'genre'),
+          data: texto(i, 'releasedate', 'releaseDate', 'release_date'), dur: +i.duration_secs || 0, trailer: texto(i, 'youtube_trailer'), tmdb: texto(i, 'tmdb_id', 'tmdb'), idade: texto(i, 'mpaa_rating', 'age', 'rating_mpaa') }; } } catch (e) { /* tenta de novo */ }
+      await new Promise(ok => setTimeout(ok, 350 * (n + 1)));
+    }
+    return {};
+  }
+  const idYoutube = s => ((s || '').match(/(?:v=|be\/|embed\/|^)([\w-]{11})(?![\w-])/) || [])[1];
+
+  // ---------------------------------------------------------------- computador: trailer no destaque, cartaz que cresce e janela do título
+  const E = () => window.EuroplayTelas || {};
+  const MOUSE = matchMedia('(hover: hover) and (pointer: fine)');
+  const noPc = () => MOUSE.matches && innerWidth >= 900;
+  const SVG = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const ICO = {
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" fill="currentColor"/></svg>',
+    mais: SVG('M12 5v14M5 12h14'), feito: SVG('M5 12.5l4.5 4.5L19 7.5'), abre: SVG('M6 9l6 6 6-6'), fecha: SVG('M6 6l12 12M18 6L6 18'),
+    som: SVG('M4 9.5v5h3.5L12 18V6L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11'),
+    mudo: SVG('M4 9.5v5h3.5L12 18V6L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5'),
+    filme: SVG('M4 5h16v14H4zM8 5v14M16 5v14M4 9h4M4 15h4M16 9h4M16 15h4'),
+  };
+  let comSom = localStorage.getItem('ep_som') !== '0', ativa = null;
+  const naLista = t => vale('f:' + t.tipo + ':' + t.nome) === 1;
+  function atualizaSom() {
+    const mudo = ativa ? ativa.estaMudo() : !comSom;
+    document.querySelectorAll('[data-som]').forEach(b => { b.innerHTML = mudo ? ICO.mudo : ICO.som; b.setAttribute('aria-label', mudo ? 'Ligar o som' : 'Tirar o som'); });
+  }
+  function paraVideoPc() { if (ativa) { const a = ativa; ativa = null; a.para(); } window.seguraBanner = false; }
+
+  /** O próprio filme tocando dentro de "onde": de um ponto qualquer (cartaz e destaque) ou de onde o Assistir começaria (janela). */
+  function clipe(t, onde, aleatorio) {
+    const p = E().montaPedido(t);
+    if (!p) return null;
+    const it = p.itens[p.i], url = endereco(t.tipo, it);
+    if (/\.m3u8(\?|$)/.test(url)) return null;
+    const v = document.createElement('video');
+    v.playsInline = true; v.preload = 'auto'; v.muted = !comSom;
+    v.addEventListener('loadedmetadata', () => {
+      if (aleatorio && isFinite(v.duration) && v.duration > 240) v.currentTime = Math.floor(v.duration * (0.12 + Math.random() * 0.6));
+      else if (!aleatorio && p.pos > 5) v.currentTime = p.pos;
+    }, { once: true });
+    v.addEventListener('playing', () => { onde.classList.add('vivo'); atualizaSom(); });
+    v.addEventListener('error', () => { onde.classList.remove('vivo'); });
+    v.src = url;
+    onde.append(v);
+    v.play().catch(() => { v.muted = true; atualizaSom(); v.play().catch(() => {}); });
+    return { t, p, v, para() { onde.classList.remove('vivo'); v.pause(); v.removeAttribute('src'); v.load(); v.remove(); }, mudo(b) { v.muted = b; }, estaMudo: () => v.muted, agora: () => v.currentTime };
+  }
+
+  let ytPronto = null;
+  const carregaYT = () => ytPronto || (ytPronto = new Promise((ok, erro) => {
+    window.onYouTubeIframeAPIReady = ok;
+    const sc = document.createElement('script'); sc.src = 'https://www.youtube.com/iframe_api'; sc.onerror = erro; document.head.append(sc);
+  }));
+  /** Trailer do YouTube, sem controles, cobrindo "onde". fim(erro) quando acaba ou não abre. */
+  function trailer(onde, id, fim) {
+    let pl = null, morto = false;
+    const obj = { para() { morto = true; onde.classList.remove('vivo'); try { pl && pl.destroy(); } catch (e) { /* já foi */ } onde.textContent = ''; },
+      mudo(b) { if (pl && pl.mute) { if (b) pl.mute(); else pl.unMute(); } }, estaMudo: () => (pl && pl.isMuted ? pl.isMuted() : !comSom), agora: () => 0 };
+    carregaYT().then(() => {
+      if (morto) return;
+      const div = document.createElement('div'); onde.append(div);
+      pl = new window.YT.Player(div, { videoId: id, host: 'https://www.youtube-nocookie.com',
+        playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1, rel: 0, mute: comSom ? 0 : 1 },
+        events: {
+          onReady: e => { if (comSom) e.target.unMute(); e.target.playVideo(); setTimeout(() => { if (!morto && e.target.getPlayerState() !== 1) { e.target.mute(); e.target.playVideo(); } atualizaSom(); }, 1500); },
+          onStateChange: e => { if (e.data === 1) { onde.classList.add('vivo'); atualizaSom(); } else if (e.data === 0 && !morto) fim(false); },
+          onError: () => { if (!morto) fim(true); },
+        } });
+    }, () => { if (!morto) fim(true); });
+    return obj;
+  }
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-som]');
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const mudo = ativa ? !ativa.estaMudo() : comSom;
+    comSom = !mudo; localStorage.setItem('ep_som', comSom ? '1' : '0');
+    if (ativa) ativa.mudo(mudo);
+    atualizaSom();
+  }, true);
+
+  // ---- destaque: trailer (ou um trecho do filme) com som, como na Netflix
+  let bannerId = '', relogioBanner = 0, fimBanner = 0;
+  function bannerVisivel(area) { const r = area.getBoundingClientRect(); return r.bottom > innerHeight * 0.35 && r.top < innerHeight * 0.5; }
+  function ocupado() { return !!(quem || janela || modal || cartao || tocando() || document.hidden); }
+  setInterval(() => {
+    const area = $('.banner'), a = area && $('[data-assiste]', area), id = a && a.dataset.toca;
+    const noBanner = ativa && ativa.ondeBanner;
+    if (!noPc() || !area || !id) { if (noBanner) paraVideoPc(); bannerId = ''; return; }
+    if (noBanner && (id !== bannerId || !bannerVisivel(area) || ocupado())) { paraVideoPc(); area.classList.remove('com-video'); if (id === bannerId) bannerId = 'parou:' + id; return; }
+    if (bannerId === 'parou:' + id && bannerVisivel(area) && !ocupado()) bannerId = '';   // voltou: toca de novo
+    if (id === bannerId || bannerId === 'parou:' + id || ativa) return;
+    bannerId = id;
+    clearTimeout(relogioBanner);
+    relogioBanner = setTimeout(() => comecaBanner(area, E().titulo(id)), 2200);
+  }, 600);
+  async function comecaBanner(area, t) {
+    if (!t || !area.isConnected || ativa || ocupado() || !bannerVisivel(area) || t.tipo === 'canal') return;
+    if (!t.det) await Dados.detalhe(t);
+    if (!area.isConnected || ativa || bannerId !== t.id || ocupado()) return;
+    let camada = $('.trailer-banner', area);
+    if (!camada) { camada = document.createElement('div'); camada.className = 'trailer-banner'; $('.cenas', area).append(camada); }
+    if (!$('.banner > [data-som]')) area.insertAdjacentHTML('beforeend', '<button class="bt-som" data-som></button>');
+    const acaba = () => { if (ativa && ativa.ondeBanner) { paraVideoPc(); area.classList.remove('com-video'); } };
+    const yt = t.det && idYoutube(t.det.trailer);
+    const usaClipe = () => { const c = clipe(t, camada, true); if (c) { c.ondeBanner = true; ativa = c; clearTimeout(fimBanner); fimBanner = setTimeout(() => { if (ativa === c) acaba(); }, 45000); } return c; };
+    window.seguraBanner = true;
+    if (yt) { const y = trailer(camada, yt, erro => { if (ativa !== y) return; paraVideoPc(); if (erro) { window.seguraBanner = true; usaClipe(); } else area.classList.remove('com-video'); }); y.ondeBanner = true; ativa = y; }
+    else if (!usaClipe()) { window.seguraBanner = false; return; }
+    area.classList.add('com-video');
+    atualizaSom();
+  }
+
+  // ---- cartaz que cresce com o mouse por cima e toca um trecho do filme
+  let cartao = null, sobre = null, relogioCartao = 0, relogioFecha = 0;
+  const idDe = a => a.dataset.id || (a.getAttribute('href') || '').split('/')[2];
+  document.addEventListener('pointerover', e => {
+    if (!noPc() || e.pointerType !== 'mouse' || modal || quem || tocando()) return;
+    if (cartao && cartao.contains(e.target)) { clearTimeout(relogioFecha); return; }
+    const a = e.target.closest('a.item[data-id], a.cartaz[href^="#/titulo/"]');
+    if (a && a === sobre) { clearTimeout(relogioFecha); return; }
+    clearTimeout(relogioCartao);
+    if (a) { fechaCartao(); sobre = a; relogioCartao = setTimeout(() => abreCartao(a), 650); }
+    else if (sobre || cartao) { clearTimeout(relogioFecha); relogioFecha = setTimeout(() => { sobre = null; fechaCartao(); }, 160); }
+  });
+  addEventListener('scroll', () => { if (cartao) { sobre = null; fechaCartao(); } }, { passive: true });
+  function fechaCartao() {
+    clearTimeout(relogioCartao);
+    if (!cartao) return;
+    if (ativa && ativa.ondeCartao) paraVideoPc();
+    const c = cartao; cartao = null;
+    c.classList.remove('aberto');
+    setTimeout(() => c.remove(), 200);
+  }
+  async function abreCartao(a) {
+    const t = E().titulo(idDe(a));
+    if (!t || t.tipo === 'canal' || !a.isConnected || modal || tocando()) return;
+    const r = ($('.quadro', a) || a).getBoundingClientRect();
+    if (r.bottom < 0 || r.top > innerHeight) return;
+    const w = Math.round(Math.min(Math.max(r.width * 2, 300), 400)), h = Math.round(w * 9 / 16) + 120;
+    const left = Math.min(Math.max(r.left + r.width / 2 - w / 2, 12), innerWidth - w - 12), top = Math.min(Math.max(r.top + r.height / 2 - h / 2, 70), innerHeight - h - 12);
+    if (ativa && !ativa.ondeCartao) { if (ativa.ondeBanner) bannerId = 'parou:' + bannerId; paraVideoPc(); const ar = $('.banner'); if (ar) ar.classList.remove('com-video'); }
+    cartao = html(`<div class="cartao-pc" style="left:${left}px;top:${top}px;width:${w}px;transform-origin:${r.left + r.width / 2 - left}px ${r.top + r.height / 2 - top}px;--de:${(r.width / w).toFixed(3)}">
+        <div class="cartao-midia" data-abre-pc="${t.id}"><img alt="" src="${esc(t.det && t.det.fundo ? Dados.tam(t.det.fundo, 780) : t.img ? Dados.tam(t.img, 342) : '')}" class="${t.det && t.det.fundo ? '' : 'em-pe-pc'}"><div class="cartao-video"></div>
+          <b class="forte cartao-nome">${esc(t.titulo)}</b><button class="bt-som" data-som></button></div>
+        <div class="cartao-info"><div class="cartao-acoes">
+          <button class="redondo claro" data-toca="${t.id}" aria-label="Assistir">${ICO.play}</button>
+          <button class="redondo" data-lista-pc="${t.id}" aria-pressed="${naLista(t)}" aria-label="Minha lista">${naLista(t) ? ICO.feito : ICO.mais}</button>
+          <button class="redondo direita" data-abre-pc="${t.id}" aria-label="Mais informações">${ICO.abre}</button></div>
+          <p class="cartao-dados">${E().dados(t, true)}</p></div></div>`);
+    atualizaSom();
+    requestAnimationFrame(() => requestAnimationFrame(() => cartao && cartao.classList.add('aberto')));
+    const este = cartao;
+    if (!t.det) await Dados.detalhe(t);
+    if (cartao !== este) return;
+    if (t.det && t.det.fundo) { const im = $('.cartao-midia img', este); im.src = Dados.tam(t.det.fundo, 780); im.className = ''; }
+    $('.cartao-dados', este).innerHTML = E().dados(t, true);
+    const c = clipe(t, $('.cartao-video', este), true);
+    if (c && cartao === este) { c.ondeCartao = true; ativa = c; } else if (c) c.para();
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-lista-pc]');
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const t = E().titulo(b.dataset.listaPc), sim = !naLista(t);
+    E().favorita(t, sim);
+    document.querySelectorAll(`[data-lista-pc="${t.id}"]`).forEach(x => { x.setAttribute('aria-pressed', sim); x.innerHTML = sim ? ICO.feito : ICO.mais; });
+    aviso(sim ? 'Guardado na sua lista' : 'Tirado da sua lista');
+  }, true);
+
+  // ---- janela do título por cima da página, com o filme já tocando no alto
+  let modal = null, deJanela = null;
+  document.addEventListener('click', e => {
+    if (!noPc()) return;
+    const ab = e.target.closest('[data-abre-pc]'), a = !ab && e.target.closest('a[href^="#/titulo/"]');
+    if (!ab && (!a || a.hasAttribute('data-toca'))) return;
+    const id = ab ? ab.dataset.abrePc : a.getAttribute('href').split('/')[2], t = E().titulo(id);
+    if (!t || t.tipo === 'canal') return;
+    e.preventDefault(); e.stopPropagation();
+    abreJanela(t);
+  }, true);
+  async function abreJanela(t) {
+    sobre = null; fechaCartao(); paraVideoPc();
+    const ar = $('.banner'); if (ar) ar.classList.remove('com-video');
+    if (!modal) {
+      modal = html('<div class="janela-titulo" role="dialog" aria-modal="true"><div class="jt-caixa"></div></div>');
+      document.documentElement.classList.add('com-janela');
+      modal.addEventListener('click', e => { if (e.target === modal || e.target.closest('[data-fecha-pc]')) fechaJanela(); });
+      history.pushState(Object.assign({}, history.state, { janela: 1 }), '');
+    }
+    modal.scrollTop = 0;
+    desenhaJanela(t);
+    if (!t.det) { await Dados.detalhe(t); if (modal && modal.dataset.id === t.id) desenhaJanela(t); }
+    if (!modal || modal.dataset.id !== t.id) return;
+    const c = clipe(t, $('.jt-video', modal), false);
+    if (c) { c.ondeJanela = true; ativa = c; }
+  }
+  function fechaJanela(daHistoria) {
+    if (!modal) return;
+    if (ativa && ativa.ondeJanela) paraVideoPc();
+    modal.remove(); modal = null;
+    document.documentElement.classList.remove('com-janela');
+    if (bannerId.startsWith('parou:')) bannerId = bannerId.slice(6) === bannerId ? '' : 'parou:' + bannerId.slice(6);
+    if (!daHistoria && history.state && history.state.janela) history.back();
+  }
+  addEventListener('popstate', () => { if (modal && !(history.state && history.state.janela) && !tocando()) fechaJanela(true); });
+  let tempJanela = {};
+  function desenhaJanela(t) {
+    const d = t.det || {}, serie = t.tipo === 'serie', eps = d.episodios || [], parada = serie ? E().paradaEm(t) : null;
+    const temps = [...new Set(eps.map(x => x.temp))], tAberta = tempJanela[t.id] != null && temps.includes(tempJanela[t.id]) ? tempJanela[t.id] : parada ? parada.temp : temps[0];
+    const continua = serie ? !!parada : !!(E().visto(t.id) && E().visto(t.id).seg);
+    const parecidos = E().grupo(t.tipo, t.grupo).filter(x => x !== t && E().limpo(x) && x.img).slice(0, 12);
+    const linha = (rot, v) => v ? `<p><span>${rot}:</span> ${esc(v)}</p>` : '';
+    const fundo = d.fundo ? Dados.tam(d.fundo, 1280) : t.img ? Dados.tam(t.img, 500) : '';
+    modal.dataset.id = t.id;
+    $('.jt-caixa', modal).innerHTML = `<button class="redondo jt-fecha" data-fecha-pc aria-label="Fechar">${ICO.fecha}</button>
+      <div class="jt-midia"><img class="jt-fundo ${d.fundo ? '' : 'em-pe-pc'}" src="${esc(fundo)}" alt=""><div class="jt-video"></div>
+        <div class="jt-topo"><h2 class="forte jt-nome">${esc(t.titulo)}</h2>
+          <div class="jt-acoes"><button class="bt jt-assistir" data-assistir-pc>${ICO.play}<span>${continua ? 'Continuar' : 'Assistir'}</span></button>
+            <button class="redondo" data-lista-pc="${t.id}" aria-pressed="${naLista(t)}" aria-label="Minha lista">${naLista(t) ? ICO.feito : ICO.mais}</button>
+            ${idYoutube(d.trailer) ? `<button class="redondo" data-trailer="${idYoutube(d.trailer)}" aria-label="Ver o trailer">${ICO.filme}</button>` : ''}</div></div>
+        <button class="bt-som" data-som></button></div>
+      <div class="jt-corpo"><div class="jt-col"><p class="jt-dados">${E().dados(t, true)}</p>
+          ${d.sinopse ? `<p class="jt-sinopse">${esc(d.sinopse)}</p>` : t.det ? '' : '<p class="jt-sinopse jt-carregando">Carregando…</p>'}</div>
+        <div class="jt-lado">${linha('Elenco', d.elenco && d.elenco.split(/\s*,\s*/).slice(0, 5).join(', '))}${linha('Gêneros', d.genero || t.grupo)}${linha('Direção', d.direcao)}</div></div>
+      ${serie && eps.length ? `<section class="jt-eps"><div class="jt-eps-topo"><h3>Episódios</h3>${temps.length > 1 ? `<select class="jt-temp" aria-label="Temporada">${temps.map(n => `<option value="${n}" ${n === tAberta ? 'selected' : ''}>${n ? 'Temporada ' + n : 'Especiais'}</option>`).join('')}</select>` : `<span>${tAberta ? 'Temporada ' + tAberta : ''}</span>`}</div>
+        ${eps.map((x, i) => x.temp !== tAberta ? '' : `<button class="jt-ep ${x === parada ? 'agora' : ''}" data-toca="${t.id}" data-ep="${i}"><span class="jt-num">${x.num}</span>
+          <span class="jt-foto">${x.img ? `<img src="${esc(Dados.tam(x.img, 342))}" alt="" loading="lazy">` : ''}${x.pro ? E().barrinha(x.pro) : ''}</span>
+          <span class="jt-ep-txt"><b>${esc(x.t.replace(/^.*?\bS\d+\s*E\d+\s*-?\s*/i, '') || 'Episódio ' + x.num)}</b>${x.dur ? `<small>${E().minutos(x.dur)}</small>` : ''}${x.sinopse ? `<span>${esc(x.sinopse)}</span>` : ''}</span></button>`).join('')}</section>` : ''}
+      ${parecidos.length ? `<section class="jt-parecidos"><h3>Títulos semelhantes</h3><div class="jt-grade">${parecidos.map(x => `<a href="#/titulo/${x.id}" class="jt-parecido"><img src="${esc(Dados.tam(x.img, 342))}" alt="" loading="lazy"><b>${esc(x.titulo)}</b></a>`).join('')}</div></section>` : ''}`;
+    const sel = $('.jt-temp', modal);
+    if (sel) sel.onchange = () => { tempJanela[t.id] = +sel.value; const v = ativa && ativa.ondeJanela ? ativa : null; const vid = v && v.v; if (vid) vid.remove(); desenhaJanela(t); if (vid) { $('.jt-video', modal).append(vid); $('.jt-video', modal).classList.add('vivo'); } };
+    $('[data-assistir-pc]', modal).onclick = () => {
+      const v = ativa && ativa.ondeJanela ? ativa : null;
+      deJanela = v && v.agora() > 5 ? { nome: t.nome, id: v.p.itens[v.p.i].id, pos: Math.floor(v.agora()) } : null;
+      paraVideoPc();
+      E().toca(t);
+    };
+    atualizaSom();
+  }
 
   // ---------------------------------------------------------------- as telas do app
   const carregaScript = src => new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = erro; document.body.appendChild(sc); });
-  carregaScript('dados.js?v=1797952851').then(() => {
+  // Os perfis vêm do banco: espera um pouco mais por eles (na segunda visita já estão guardados aqui).
+  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797955371')).then(() => {
     /* global Dados */
     Dados.abre = () => listaPronta.then(l => Dados.monta(l.c));
-    return carregaScript('app.js?v=1797952851');
+    return carregaScript('app.js?v=1797955371');
   }).catch(e => { console.error(e); aviso('Não deu para abrir o Europlay. Recarregue a página.', 1e9); });
 }
 })();
