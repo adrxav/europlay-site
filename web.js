@@ -46,7 +46,7 @@ const caixa = (() => {
 
 function baixaLista(url, avisa) {
   return new Promise((ok, erro) => {
-    const w = new Worker('lista.js?v=1797959210');
+    const w = new Worker('lista.js?v=1797960406');
     w.onmessage = ({ data }) => {
       if (data.lidos) avisa(data.lidos);
       else { w.terminate(); data.erro ? erro(Error(data.erro)) : ok(data.pronto); }
@@ -262,12 +262,12 @@ function comeca(s) {
   /* Chrome e Edge (computador e Android): Remote Playback, que acha Chromecast e TVs com Google TV.
      Safari (iPhone, iPad e Mac): AirPlay. Os botões do player continuam mandando na TV. */
   const botaoTv = $('[data-sala="tv"]', sala), temAirplay = 'WebKitPlaybackTargetAvailabilityEvent' in window, temRemoto = !!video.remote;
-  if (temRemoto && !temAirplay) botaoTv.hidden = false;
-  if (temAirplay) video.addEventListener('webkitplaybacktargetavailabilitychanged', e => { botaoTv.hidden = e.availability !== 'available'; });
+  if (temRemoto || temAirplay) botaoTv.hidden = false;   // sempre à vista, como na Netflix: o próprio aparelho diz se não achou TV
   const naTv = sim => {
     sala.classList.toggle('na-tv', sim);
     $('.natv-sala', sala).hidden = !sim;
     botaoTv.setAttribute('aria-label', sim ? 'Transmitindo para a TV' : 'Transmitir para a TV');
+    diz('tv', sim ? 'a TV' : '');
   };
   if (temRemoto) for (const ev of ['connect', 'connecting', 'disconnect']) video.remote.addEventListener(ev, () => naTv(video.remote.state !== 'disconnected'));
   if (temAirplay) video.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', () => naTv(!!video.webkitCurrentPlaybackTargetIsWireless));
@@ -454,7 +454,10 @@ function comeca(s) {
     video.controls = false;
     video.muted = false;
     video.style.objectFit = preenche ? 'cover' : 'contain';
-    if (document.documentElement.requestFullscreen && !document.fullscreenElement) sala.requestFullscreen().catch(() => {});
+    // No celular o filme já abre deitado: no Android, tela cheia travada na horizontal; no iPhone (sem as duas coisas), o player se desenha girado.
+    const cel = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700;
+    if (sala.requestFullscreen && !document.fullscreenElement) sala.requestFullscreen().then(() => { if (cel && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => sala.classList.add('gira')); }, () => { if (cel) sala.classList.add('gira'); });
+    else if (cel && !document.fullscreenElement) sala.classList.add('gira');
     // O "voltar" do navegador fecha o vídeo e não mexe nas telas de trás.
     if (!(history.state && history.state.sala)) history.pushState(Object.assign({}, history.state, { sala: 1 }), '');
     if (veio) { item = p.itens[p.i]; abreItemSemCarregar(); tocaVideo(); } else abreItem(p.i, p.pos || 0);
@@ -501,7 +504,23 @@ function comeca(s) {
   }
   function paraPrevia() { if (modo === 'atras') para(); }
 
-  const telaCheia = () => (document.fullscreenElement ? document.exitFullscreen() : sala.requestFullscreen()).catch(() => {});
+  const telaCheia = () => {
+    if (!sala.requestFullscreen && video.webkitEnterFullscreen) { video.webkitEnterFullscreen(); return; }   // iPhone: o player do próprio aparelho
+    (document.fullscreenElement ? document.exitFullscreen() : sala.requestFullscreen()).catch(() => {});
+  };
+  // Player girado (iPhone em pé): a barra de tempo fica na vertical da tela, então o arrasto é medido em pé.
+  const girado = () => sala.classList.contains('gira') && matchMedia('(orientation: portrait)').matches;
+  const barraSala = $('.barra-sala', sala);
+  const arrastaGirado = e => {
+    if (!girado()) return;
+    e.preventDefault();
+    const r = barraSala.getBoundingClientRect(), t = e.touches[0];
+    barraSala.value = Math.round(Math.max(0, Math.min(1, (t.clientY - r.top) / r.height)) * 1000);
+    barraSala.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  barraSala.addEventListener('touchstart', arrastaGirado, { passive: false });
+  barraSala.addEventListener('touchmove', arrastaGirado, { passive: false });
+  barraSala.addEventListener('touchend', e => { if (girado()) { e.preventDefault(); barraSala.dispatchEvent(new Event('change', { bubbles: true })); } }, { passive: false });
   sala.addEventListener('click', e => {
     if (!tocando()) return;
     mostraBarra();
@@ -584,6 +603,13 @@ function comeca(s) {
       if (navigator.share) navigator.share({ text: t }).catch(() => {});
       else if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => aviso('Copiado para mandar'), () => {});
     },
+    /** Botão de transmitir da barra de cima. */
+    escolheTv: () => {
+      if (temAirplay && video.webkitShowPlaybackTargetPicker) { video.webkitShowPlaybackTargetPicker(); return; }
+      if (temRemoto) aviso('Abra o filme e toque no ícone de transmitir no player. No Chrome também dá pelo menu (⋮) › Transmitir.', 7000);
+      else aviso('Este navegador não transmite para a TV. Use o Chrome ou o Safari.', 6000);
+    },
+    tvEscolhida: () => '',
     abre: o => {
       if (o === 'recarrega') {
         sessionStorage.setItem('ep_atualiza', '1');
@@ -947,18 +973,32 @@ function comeca(s) {
   // ---- cartaz que cresce com o mouse por cima e toca um trecho do filme
   let cartao = null, sobre = null, relogioCartao = 0, relogioFecha = 0;
   const idDe = a => a.dataset.id || (a.getAttribute('href') || '').split('/')[2];
-  document.addEventListener('pointerover', e => {
+  /* Olha onde o mouse está a cada movimento (não só ao entrar): se a abertura foi cancelada
+     (página mudando, janela aberta, cartaz saindo da tela), mexer o mouse em cima tenta de novo. */
+  const CARTAZ = 'a.item[data-id], a.cartaz[href^="#/titulo/"]';
+  function olha(e) {
     if (!noPc() || e.pointerType !== 'mouse' || modal || quem || tocando()) return;
     if (cartao && cartao.contains(e.target)) { clearTimeout(relogioFecha); return; }
-    const a = e.target.closest('a.item[data-id], a.cartaz[href^="#/titulo/"]');
-    if (a && a === sobre) { clearTimeout(relogioFecha); return; }
-    clearTimeout(relogioCartao);
+    const a = e.target.closest && e.target.closest(CARTAZ);
+    if (a && a === sobre) { clearTimeout(relogioFecha); if (!cartao && !relogioCartao) relogioCartao = setTimeout(() => abreCartao(a), 650); return; }
+    clearTimeout(relogioCartao); relogioCartao = 0;
     if (a) { fechaCartao(); sobre = a; relogioCartao = setTimeout(() => abreCartao(a), 650); }
     else if (sobre || cartao) { clearTimeout(relogioFecha); relogioFecha = setTimeout(() => { sobre = null; fechaCartao(); }, 160); }
+  }
+  document.addEventListener('pointerover', olha);
+  document.addEventListener('pointermove', olha, { passive: true });
+  // Com o seletor (teclado ou controle) parado num filme, a prévia abre do mesmo jeito.
+  document.addEventListener('focusin', e => {
+    if (!noPc() || modal || quem || tocando() || !document.body.classList.contains('teclas')) return;
+    const a = e.target.closest && e.target.closest(CARTAZ);
+    clearTimeout(relogioCartao); relogioCartao = 0;
+    if (!a) { if (cartao && !cartao.contains(e.target)) { sobre = null; fechaCartao(); } return; }
+    if (a === sobre && cartao) return;
+    fechaCartao(); sobre = a; relogioCartao = setTimeout(() => abreCartao(a), 650);
   });
   addEventListener('scroll', () => { if (cartao) { sobre = null; fechaCartao(); } }, { passive: true });
   function fechaCartao() {
-    clearTimeout(relogioCartao);
+    clearTimeout(relogioCartao); relogioCartao = 0;
     if (!cartao) return;
     if (ativa && ativa.ondeCartao) paraVideoPc();
     const c = cartao; cartao = null;
@@ -966,6 +1006,7 @@ function comeca(s) {
     setTimeout(() => c.remove(), 200);
   }
   async function abreCartao(a) {
+    relogioCartao = 0;
     const t = E().titulo(idDe(a));
     if (!t || t.tipo === 'canal' || !a.isConnected || modal || tocando()) return;
     const r = ($('.quadro', a) || a).getBoundingClientRect();
@@ -1075,10 +1116,10 @@ function comeca(s) {
   // ---------------------------------------------------------------- as telas do app
   const carregaScript = src => new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = erro; document.body.appendChild(sc); });
   // Os perfis vêm do banco: espera um pouco mais por eles (na segunda visita já estão guardados aqui).
-  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797959210')).then(() => {
+  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797960406')).then(() => {
     /* global Dados */
     Dados.abre = () => listaPronta.then(l => Dados.monta(l.c));
-    return carregaScript('app.js?v=1797959210');
+    return carregaScript('app.js?v=1797960406');
   }).catch(e => { console.error(e); aviso('Não deu para abrir o Europlay. Recarregue a página.', 1e9); });
 }
 })();

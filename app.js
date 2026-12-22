@@ -626,7 +626,7 @@ function aoVivo() {
   };
   // Mouse e controle: a prévia segue o que está em foco ou embaixo do ponteiro.
   lista.addEventListener('focusin', e => { aparece(e.target.closest('.tv-linha')); previaDe(e.target); });
-  lista.addEventListener('pointerover', e => { const b = e.target.closest('.tv-linha'); if (b && !teclas) previaDe(b); });
+  lista.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const b = e.target.closest('.tv-linha'); if (b && !teclas) previaDe(b); });   // só mouse: no iPhone o toque viraria "passar por cima" e gastaria o primeiro toque
   tela.onkeydown = e => {
     const eu = document.activeElement;
     if (!lista.contains(eu)) return;
@@ -1120,6 +1120,7 @@ async function toca(t, qual, doZero, calmo) {
 let primeiras, minhas = 0, ultimas = '';
 const esperaMarcas = new Promise(ok => { primeiras = ok; });
 window.doAparelho = (oque, r) => {
+  if (oque === 'tv') { marcaTv(r); return; }
   if (oque === 'detalhe') Dados.chegou(r);
   else if (oque === 'epg') chegouEpg(r);
   else if (oque === 'recarregou') { if (r) location.reload(); else aviso(''); }
@@ -1228,8 +1229,17 @@ function chegou() {
 }
 addEventListener('hashchange', chegou);
 
+// Transmitir para a TV, na barra de cima (celular e navegador; na TV não faz sentido).
+const btTv = $('.topo [data-tv]');
+function marcaTv(nome) {
+  btTv.classList.toggle('ligada', !!nome);
+  btTv.setAttribute('aria-label', nome ? 'Transmitindo para ' + nome : 'Transmitir para a TV');
+}
+if (Aparelho.escolheTv && !conta.tv) { btTv.hidden = false; marcaTv(Aparelho.tvEscolhida ? Aparelho.tvEscolhida() : ''); }
+
+/* A barra de cima fica preta assim que a página desce (no celular em pé, logo no começo). */
 const rolou = () => {
-  corpo.classList.toggle('desceu', scrollY > innerHeight * .3 || !$('.banner'));
+  corpo.classList.toggle('desceu', scrollY > (deitado() ? innerHeight * .3 : 8) || !$('.banner'));
   alturas[atual] = scrollY;
 };
 addEventListener('scroll', rolou, { passive: true });
@@ -1237,6 +1247,8 @@ addEventListener('resize', () => { if (corpo.classList.contains('previa') && !de
 
 document.addEventListener('click', e => {
   mexeu = Date.now();
+  const resumo = e.target.closest('.titulo .resumo');
+  if (resumo) resumo.classList.toggle('aberto');
   const l = e.target.closest('[data-toca]');
   if (l) {
     e.preventDefault();
@@ -1251,7 +1263,8 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset;
-  if ('voltar' in d) sair();
+  if ('tv' in d && b.matches('.bt-tv')) Aparelho.escolheTv();
+  else if ('voltar' in d) sair();
   else if ('perfis' in d) Aparelho.perfis();
   else if (d.abre) {
     if (d.abre === 'recarrega') aviso('Atualizando a lista. Listas grandes podem levar alguns minutos.', true);
@@ -1309,6 +1322,13 @@ document.addEventListener('focusin', e => {
   }
 });
 addEventListener('pointerdown', () => { mexeu = Date.now(); modo(false); corpo.classList.remove('no-menu'); }, true);
+// Mexer o mouse de verdade (não o evento que a rolagem gera) já volta ao modo mouse, sem precisar clicar.
+let andou = 0;
+addEventListener('pointermove', e => {
+  if (!teclas || conta.tv || e.pointerType !== 'mouse') return;
+  andou += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0);
+  if (andou > 24) { andou = 0; modo(false); corpo.classList.remove('no-menu'); }
+}, { passive: true });
 
 const foca = x => { if (x) x.focus({ preventScroll: true }); };
 /** Entra numa faixa da tela: no menu, no item atual; na fileira, onde a pessoa tinha parado. */

@@ -258,3 +258,9 @@ html.com-janela { overflow: hidden; }
 .natv-sala svg { width: 3.4rem; height: 3.4rem; color: var(--verm, #ff261e); }
 .natv-sala b { font-size: 1.4rem; }
 .natv-sala small { color: #a3a9ba; }
+
+/* ------------------------------------------------------------------ celular: o filme abre deitado */
+@media (orientation: portrait) {
+  #sala.gira { inset: auto; top: 0; left: 0; width: 100vh; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); }
+}
+@media (pointer: coarse) { .volume-sala { display: none; } }

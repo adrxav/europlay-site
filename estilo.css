@@ -327,10 +327,23 @@ svg.cheio { fill: currentColor; stroke: none; }
   .teclas .titulo:not(.folha) .voltar + .coluna { padding-top: 3.200rem; }
 }
 /* ---------------------------------------------------------------- celular em pé */
-.baixo, .onde, .banner [data-lista] { display: none; }
+.baixo, .onde, .banner [data-lista], .bt-tv { display: none; }
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }   /* sem zoom de dois toques: no iPhone ele segurava os toques */
 @media (orientation: portrait) {
   :root { --alto: 9.600rem; }
-  .topo { grid-template: "logo onde" 3.500rem "menu menu" 3.250rem / auto 1fr; }
+  .topo { grid-template: "logo onde tv" 3.500rem "menu menu menu" 3.250rem / auto 1fr auto; }
+  .topo::before { background: rgb(0 0 0 / .96); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .bt-tv:not([hidden]) { display: grid; place-items: center; grid-area: tv; width: 2.900rem; height: 2.900rem; margin-right: -.500rem; border-radius: 50%; color: var(--osso); }
+  .bt-tv svg { width: 1.650rem; height: 1.650rem; fill: none; stroke: currentColor; stroke-width: 1.900; stroke-linecap: round; stroke-linejoin: round; }
+  .bt-tv.ligada { color: var(--verm); }
+
+  /* Página do título: "Assistir" logo abaixo do nome, como na Netflix; a sinopse vem depois, em 4 linhas (um toque abre) */
+  .titulo .coluna { display: flex; flex-direction: column; }
+  .titulo .coluna > .lista-acoes { order: 1; margin-top: .400rem; }
+  .titulo .coluna > .nota, .titulo .coluna > h2, .titulo .coluna > .resumo, .titulo .coluna > .credito, .titulo .coluna > .polegares { order: 2; }
+  .titulo .coluna > .resumo { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; margin-top: 1rem; }
+  .titulo .coluna > .resumo.aberto { -webkit-line-clamp: unset; display: block; }
+  .titulo h1 { font-size: min(9vw, calc(112vw / var(--n)), 3rem); overflow-wrap: anywhere; }
   .eu { display: none; }
   .topo .logo { grid-area: logo; height: 1.900rem; }
   .onde { display: block; grid-area: onde; margin-left: .700rem; font-size: 1.650rem; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -369,7 +382,7 @@ svg.cheio { fill: currentColor; stroke: none; }
   .baixo [aria-current] { background: rgb(255 255 255 / .13); color: var(--osso); }
   .sem-topo .baixo { display: none; }
   .pagina { padding-bottom: calc(var(--baixo) + 6.500rem); }
-  .aviso { bottom: calc(var(--baixo) + 5.800rem); }
+  .aviso { bottom: calc(var(--baixo) + 5.800rem); white-space: normal; width: max-content; max-width: calc(100% - 2.400rem); text-align: center; }
 }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
