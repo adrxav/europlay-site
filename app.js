@@ -812,21 +812,24 @@ const ESTUDIOS = { brazzersexxtra: 'Brazzers', brazzers: 'Brazzers', zzseries: '
   therealworkout: 'The Real Workout', teenpies: 'Teen Pies', myfamilypies: 'My Family Pies', bffs: 'BFFs', massagerooms: 'Massage Rooms', passionhd: 'Passion HD',
   inthecrack: 'In The Crack', povd: 'POVD', pervtherapy: 'Perv Therapy', analtherapy: 'Anal Therapy', joymii: 'Joymii', '21sextury': '21Sextury', ft: 'FT',
   of: 'OnlyFans', cougar: 'Cougar Sightings', pornstarslikeitbig: 'Pornstars Like It Big', teensloveanal: 'Teens Love Anal', passiongames: 'Passion HD' };
+const PALAVRA_SOLTA = new Set(['the', 'big', 'sexy', 'anal', 'team', 'xxx', 'sneaky', 'stella', 'blonde', 'curious', 'horny', 'hot', 'naughty', 'young', 'step', 'mommy', 'daddy']);
+/** Nome da categoria, ou "~palavra" quando só a contagem decide (palavra que se repete vira categoria). */
 function estudio(t, comum) {
   const n = t.nome, marcado = /\bxxx\b|\[adulto\]|transex|homossex|\[trans\]/i.test(n);
   if (/homossexual/i.test(n)) return 'Gay';
   if (/\[trans(exual)?\]/i.test(n)) return 'Trans';
   if (/brasileirinhas/i.test(n)) return 'Brasileirinhas';
-  const s = n.replace(/^\s*xxx\s*:/i, ' ').replace(/\[[^\]]*\]/g, ' ').trim();
+  const s = n.replace(/^\s*xxx\s*[-:]\s*(xxx\s*-\s*)?/i, ' ').replace(/\[[^\]]*\]/g, ' ').trim();
   if (/^filme adulto \d/i.test(s)) return 'Filmes adultos';
   if (/^\d\d \d\d \d\d\b.*glory ?hole/i.test(s)) return 'Gloryhole';
   const w = (s.split(/[\s_.,:-]+/)[0] || '').toLowerCase();
-  if (/^teamskeet/.test(w)) return 'Team Skeet';
+  if (/^team ?skeet/i.test(s)) return 'Team Skeet';
   if (ESTUDIOS[w]) return ESTUDIOS[w];
   if (!marcado && t.img && t.img !== comum) return 'Filmes';   // filme comum que veio no grupo adulto (capa própria, sem [XXX])
-  const m = /^xxx\s*:\s*([^-:(]{3,22}?)\s+[-:]\s/i.exec(n);
-  if (m) return m[1].trim();
-  return '~' + w;   // decidido depois: palavra que se repete vira categoria, o resto vai para Outros
+  // "XxX: Estúdio - Título" e "Estúdio Com Nome 2023 06 07 ..." (nome antes da data)
+  const m = /^\s*xxx\s*[-:]\s*(?:xxx\s*-\s*)?([^-:(]{3,24}?)\s+[-:]\s/i.exec(n) || /^([A-Za-z][A-Za-z0-9]*(?: [A-Za-z][A-Za-z0-9]*){0,3}) (?:19|20)?\d\d \d\d \d\d\b/.exec(s);
+  if (m && !PALAVRA_SOLTA.has(m[1].toLowerCase())) return m[1].trim().replace(/\b\w/g, c => c.toUpperCase());
+  return w.length >= 5 && !PALAVRA_SOLTA.has(w) && !/^\d/.test(w) ? '~' + w : 'Outros';
 }
 /** Montado uma vez por lista: as categorias (estúdios e canais), os lançamentos e o que é 4K. */
 function baseAdulto() {
@@ -837,9 +840,12 @@ function baseAdulto() {
   const vezes = {};
   vod.forEach(t => { if (t.img) vezes[t.img] = (vezes[t.img] || 0) + 1; });
   const comum = Object.keys(vezes).find(k => vezes[k] > vod.length * .2) || '';
-  const bruto = new Map(vod.map(t => [t, estudio(t, comum)])), conta_ = {};
-  bruto.forEach(e => { conta_[e] = (conta_[e] || 0) + 1; });
-  const final = e => e[0] !== '~' ? e : conta_[e] >= 6 && e.length > 3 ? e[1].toUpperCase() + e.slice(2) : 'Outros';
+  // O mesmo estúdio escrito de jeitos diferentes ("First Anal Quest", "FirstAnalQuest") vira uma categoria só.
+  const chave = e => e.replace(/^~/, '').toLowerCase().replace(/[^a-z0-9]/g, ''), nomeDe = {}, conta_ = {};
+  const bruto = new Map(vod.map(t => { const e = estudio(t, comum), k = chave(e); conta_[k] = (conta_[k] || 0) + 1;
+    if (!nomeDe[k] || nomeDe[k][0] === '~') nomeDe[k] = ESTUDIOS[k] || e; return [t, k]; }));
+  const FIXAS = new Set(['Filmes', 'Outros', 'Gay', 'Trans']);
+  const final = k => { const e = nomeDe[k]; if (FIXAS.has(e)) return e; if (conta_[k] < (e[0] === '~' ? 6 : 4)) return 'Outros'; return e[0] === '~' ? e[1].toUpperCase() + e.slice(2) : e; };
   const por = new Map();
   vod.forEach(t => { const e = final(bruto.get(t)); t.estudio = e; if (!por.has(e)) por.set(e, []); por.get(e).push(t); });
   const fim = e => e === 'Outros' ? 2 : e === 'Filmes' ? 1 : 0;
