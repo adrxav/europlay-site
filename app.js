@@ -376,7 +376,7 @@ function titulo(id, sub) {
   if (!t || t.tipo === 'canal' || !aparece(t)) return naoAchei();
   document.title = t.titulo + ' | Europlay';
   const d = t.det, serie = t.tipo === 'serie', aqui = '#/titulo/' + id;
-  const cabeca = `<h1 class="forte" ${maior(t.titulo)}>${esc(t.titulo)}</h1><p class="dados">${dados(t)} ${selos(t)}</p>`;
+  const cabeca = `<h1 class="forte${t.adulto ? ' pequeno' : ''}" ${maior(t.titulo)}>${esc(t.titulo)}</h1><p class="dados">${dados(t)} ${selos(t)}</p>`;
   const partes = { episodios, parecidos, creditos, idioma };
   if (partes[sub]) partes[sub](t, cabeca);
   else {

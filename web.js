@@ -46,7 +46,7 @@ const caixa = (() => {
 
 function baixaLista(url, avisa) {
   return new Promise((ok, erro) => {
-    const w = new Worker('lista.js?v=1797960835');
+    const w = new Worker('lista.js?v=1797961146');
     w.onmessage = ({ data }) => {
       if (data.lidos) avisa(data.lidos);
       else { w.terminate(); data.erro ? erro(Error(data.erro)) : ok(data.pronto); }
@@ -1089,7 +1089,7 @@ function comeca(s) {
     modal.dataset.id = t.id;
     $('.jt-caixa', modal).innerHTML = `<button class="redondo jt-fecha" data-fecha-pc aria-label="Fechar">${ICO.fecha}</button>
       <div class="jt-midia"><img class="jt-fundo ${d.fundo ? '' : 'em-pe-pc'}" src="${esc(fundo)}" alt=""><div class="jt-video"></div>
-        <div class="jt-topo"><h2 class="forte jt-nome">${esc(t.titulo)}</h2>
+        <div class="jt-topo"><h2 class="forte jt-nome${t.adulto || t.titulo.length > 38 ? ' pequeno' : ''}">${esc(t.titulo)}</h2>
           <div class="jt-acoes"><button class="bt jt-assistir" data-assistir-pc>${ICO.play}<span>${continua ? 'Continuar' : 'Assistir'}</span></button>
             <button class="redondo" data-lista-pc="${t.id}" aria-pressed="${naLista(t)}" aria-label="Minha lista">${naLista(t) ? ICO.feito : ICO.mais}</button>
             ${idYoutube(d.trailer) ? `<button class="redondo" data-trailer="${idYoutube(d.trailer)}" aria-label="Ver o trailer">${ICO.filme}</button>` : ''}</div></div>
@@ -1116,10 +1116,10 @@ function comeca(s) {
   // ---------------------------------------------------------------- as telas do app
   const carregaScript = src => new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = erro; document.body.appendChild(sc); });
   // Os perfis vêm do banco: espera um pouco mais por eles (na segunda visita já estão guardados aqui).
-  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797960835')).then(() => {
+  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797961146')).then(() => {
     /* global Dados */
     Dados.abre = () => listaPronta.then(l => Dados.monta(l.c));
-    return carregaScript('app.js?v=1797960835');
+    return carregaScript('app.js?v=1797961146');
   }).catch(e => { console.error(e); aviso('Não deu para abrir o Europlay. Recarregue a página.', 1e9); });
 }
 })();
