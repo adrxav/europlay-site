@@ -249,3 +249,12 @@ html.com-janela { overflow: hidden; }
 .info-duvida summary:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: .2rem; }
 .caixa-info .info-duvida p { margin: 0 0 .9rem; }
 .caixa-info .info-suporte { margin: 1.2rem 0 0; text-align: center; }
+
+/* ------------------------------------------------------------------ transmitir para a TV */
+.topo-sala .tv-sala { margin-left: .6rem; }
+#sala.na-tv .tv-sala { color: var(--verm, #ff261e); }
+#sala.na-tv video { opacity: 0 !important; }
+.natv-sala { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: .5rem; text-align: center; pointer-events: none; z-index: 1; }
+.natv-sala svg { width: 3.4rem; height: 3.4rem; color: var(--verm, #ff261e); }
+.natv-sala b { font-size: 1.4rem; }
+.natv-sala small { color: #a3a9ba; }

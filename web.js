@@ -46,7 +46,7 @@ const caixa = (() => {
 
 function baixaLista(url, avisa) {
   return new Promise((ok, erro) => {
-    const w = new Worker('lista.js?v=1797958505');
+    const w = new Worker('lista.js?v=1797959210');
     w.onmessage = ({ data }) => {
       if (data.lidos) avisa(data.lidos);
       else { w.terminate(); data.erro ? erro(Error(data.erro)) : ok(data.pronto); }
@@ -240,12 +240,14 @@ function comeca(s) {
     lista: T('M4 6.5h13v10H4zM7.5 19.5H20V9.5'), ajuste: T('M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM15 12a3 3 0 1 1-6 0a3 3 0 0 1 6 0z'),
     som: T('M4 9.5v5h3.5L12 18V6L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11'), mudo: T('M4 9.5v5h3.5L12 18V6L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5'),
     cheia: T('M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'), fecha: T('M6 6l12 12M18 6L6 18'),
+    transmite: T('M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M2 12a9 9 0 0 1 8 8M2 16a5 5 0 0 1 4 4M2 20h.01'),
   };
   const sala = html(`<div id="sala" tabindex="-1" hidden>
       <video playsinline preload="auto"></video>
       <div class="girando-sala" hidden></div>
       <div class="controles-sala">
-        <div class="topo-sala"><button class="rd-sala" data-sala="volta" aria-label="Sair do vídeo">${IS.volta}</button><button class="rd-sala" data-sala="inicio" aria-label="Assistir desde o início">${IS.inicio}</button><strong class="nome-sala forte"></strong></div>
+        <div class="topo-sala"><button class="rd-sala" data-sala="volta" aria-label="Sair do vídeo">${IS.volta}</button><button class="rd-sala" data-sala="inicio" aria-label="Assistir desde o início">${IS.inicio}</button><strong class="nome-sala forte"></strong><button class="rd-sala tv-sala" data-sala="tv" aria-label="Transmitir para a TV" hidden>${IS.transmite}</button></div>
+      <div class="natv-sala" hidden>${IS.transmite}<b class="forte">Transmitindo para a TV</b><small>Use os botões daqui para pausar, voltar e avançar.</small></div>
         <div class="baixo-sala">
           <div class="linha-sala"><button class="rd-sala grande" data-sala="pausa" aria-label="Pausar">${IS.pausa}</button>
             <span class="tempo-sala">0:00</span><input class="barra-sala" type="range" min="0" max="1000" value="0" aria-label="Posição do vídeo"><span class="total-sala"></span><span class="aovivo-sala">AO VIVO</span></div>
@@ -256,6 +258,29 @@ function comeca(s) {
       <div class="painel-sala" hidden></div>
       <p class="falha-sala" role="alert" hidden></p>
     </div>`), video = $('video', sala);
+  // ---------------------------------------------------------------- transmitir para a TV
+  /* Chrome e Edge (computador e Android): Remote Playback, que acha Chromecast e TVs com Google TV.
+     Safari (iPhone, iPad e Mac): AirPlay. Os botões do player continuam mandando na TV. */
+  const botaoTv = $('[data-sala="tv"]', sala), temAirplay = 'WebKitPlaybackTargetAvailabilityEvent' in window, temRemoto = !!video.remote;
+  if (temRemoto && !temAirplay) botaoTv.hidden = false;
+  if (temAirplay) video.addEventListener('webkitplaybacktargetavailabilitychanged', e => { botaoTv.hidden = e.availability !== 'available'; });
+  const naTv = sim => {
+    sala.classList.toggle('na-tv', sim);
+    $('.natv-sala', sala).hidden = !sim;
+    botaoTv.setAttribute('aria-label', sim ? 'Transmitindo para a TV' : 'Transmitir para a TV');
+  };
+  if (temRemoto) for (const ev of ['connect', 'connecting', 'disconnect']) video.remote.addEventListener(ev, () => naTv(video.remote.state !== 'disconnected'));
+  if (temAirplay) video.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', () => naTv(!!video.webkitCurrentPlaybackTargetIsWireless));
+  function transmite() {
+    if (temAirplay && video.webkitShowPlaybackTargetPicker) { video.webkitShowPlaybackTargetPicker(); return; }
+    if (!temRemoto) return;
+    if (hls) { aviso('Canal ao vivo: para mandar para a TV, use o menu do Chrome (⋮) › Transmitir… e escolha a TV.', 9000); return; }
+    video.remote.prompt().catch(e => {
+      if (e && e.name === 'NotFoundError') aviso('Nenhuma TV encontrada. Confira se a TV ou o Chromecast está ligado e no mesmo Wi-Fi.', 7000);
+      else if (e && e.name === 'NotSupportedError') aviso('Este vídeo não pode ir direto para a TV. Use o menu do Chrome (⋮) › Transmitir… e escolha a TV.', 9000);
+      else if (e && e.name !== 'AbortError' && e.name !== 'NotAllowedError') aviso('Não consegui transmitir agora. Tente de novo.', 5000);
+    });
+  }
   const hora = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
   let preenche = false, arrastando = false;
   function botoesSala() {
@@ -493,6 +518,7 @@ function comeca(s) {
     else if (o === 'fechapainel') painelSala();
     else if (o === 'som') video.muted = !video.muted;
     else if (o === 'cheia') telaCheia();
+    else if (o === 'tv') transmite();
     else proximo(+o);
   });
   sala.addEventListener('dblclick', e => { if (e.target === video || e.target.matches('.controles-sala')) telaCheia(); });
@@ -1049,10 +1075,10 @@ function comeca(s) {
   // ---------------------------------------------------------------- as telas do app
   const carregaScript = src => new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = erro; document.body.appendChild(sc); });
   // Os perfis vêm do banco: espera um pouco mais por eles (na segunda visita já estão guardados aqui).
-  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797958505')).then(() => {
+  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797959210')).then(() => {
     /* global Dados */
     Dados.abre = () => listaPronta.then(l => Dados.monta(l.c));
-    return carregaScript('app.js?v=1797958505');
+    return carregaScript('app.js?v=1797959210');
   }).catch(e => { console.error(e); aviso('Não deu para abrir o Europlay. Recarregue a página.', 1e9); });
 }
 })();
