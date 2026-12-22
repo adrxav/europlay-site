@@ -46,7 +46,7 @@ const caixa = (() => {
 
 function baixaLista(url, avisa) {
   return new Promise((ok, erro) => {
-    const w = new Worker('lista.js');
+    const w = new Worker('lista.js?v=1797952246');
     w.onmessage = ({ data }) => {
       if (data.lidos) avisa(data.lidos);
       else { w.terminate(); data.erro ? erro(Error(data.erro)) : ok(data.pronto); }
@@ -54,6 +54,32 @@ function baixaLista(url, avisa) {
     w.onerror = e => { w.terminate(); erro(Error(e.message || 'falha ao ler a lista')); };
     w.postMessage({ url });
   });
+}
+
+// ------------------------------------------------------------------ servidores em domínio que só aceita https
+/* Domínios .app, .dev, .page e outros do Google são obrigados pelo navegador a usar https.
+   Os servidores de lista nesses domínios só têm http: o site fala com eles pelo número de IP. */
+const SO_HTTPS = /\.(app|dev|page|new|day|foo|zip|mov|bank|insurance|meme|phd|prof|esq|boo|channel|nexus|rsvp|ing|soy|dad|eat|fly|here|how|youtube|google|android|chrome|gmail)$/i;
+const IP_CONHECIDO = { 'europlay.app': '79.127.137.75' };
+const trocas = {};
+async function preparaHost(url) {
+  let h;
+  try { h = new URL(url).hostname; } catch (e) { return; }
+  if (!SO_HTTPS.test(h) || trocas[h]) return;
+  let ip = '';
+  try {
+    const r = await fetch('https://cloudflare-dns.com/dns-query?name=' + encodeURIComponent(h) + '&type=A', { headers: { accept: 'application/dns-json' } });
+    const a = ((await r.json()).Answer || []).find(x => x.type === 1);
+    if (a) ip = a.data;
+  } catch (e) { /* sem DNS: usa o guardado */ }
+  ip = ip || localStorage.getItem('ep_ip_' + h) || IP_CONHECIDO[h.toLowerCase()] || '';
+  if (ip) { trocas[h] = ip; localStorage.setItem('ep_ip_' + h, ip); }
+}
+/** O mesmo endereço, com o IP no lugar do domínio que o navegador forçaria para https. */
+function semHttps(url) {
+  if (!url) return url;
+  try { const u = new URL(url); if (u.protocol === 'http:' && trocas[u.hostname]) { u.hostname = trocas[u.hostname]; return u.toString(); } } catch (e) { /* endereço estranho: segue igual */ }
+  return url;
 }
 
 // ------------------------------------------------------------------ entrar
@@ -111,9 +137,11 @@ function comeca(s) {
 
   let lista = null;
   const listaPronta = (async () => {
+    await preparaHost(s.lista);
     const guardada = await caixa.le('lista_' + s.usuario);
+    if (guardada) await preparaHost(guardada.base);
     if (guardada && Date.now() - guardada.em < DIA) return guardada;
-    const nova = () => baixaLista(s.lista, lidos => mostraBaixando(lidos)).then(l => { l.em = Date.now(); caixa.grava('lista_' + s.usuario, l); return l; });
+    const nova = () => baixaLista(semHttps(s.lista), lidos => mostraBaixando(lidos)).then(async l => { await preparaHost(l.base); l.em = Date.now(); caixa.grava('lista_' + s.usuario, l); return l; });
     if (guardada) { nova().catch(() => {}); return guardada; }   // abre com a de ontem e troca na próxima vez
     try { return await nova(); } finally { mostraBaixando(0); }
   })().then(l => { lista = l; return l; });
@@ -204,10 +232,10 @@ function comeca(s) {
   const tocando = () => modo === 'cheio';
   const enc = encodeURIComponent;
   function endereco(tipo, it) {
-    if (it.u) return it.u;
+    if (it.u) return semHttps(it.u);
     const pasta = tipo === 'canal' ? 'live' : tipo === 'serie' ? 'series' : 'movie';
     const fim = tipo === 'canal' ? 'm3u8' : it.x || 'mp4';
-    return `${(lista && lista.base) || credenciais.base}/${pasta}/${enc(credenciais.u)}/${enc(credenciais.p)}/${it.id}.${fim}`;
+    return semHttps(`${(lista && lista.base) || credenciais.base}/${pasta}/${enc(credenciais.u)}/${enc(credenciais.p)}/${it.id}.${fim}`);
   }
   async function carrega(url, pos) {
     if (hls) { hls.destroy(); hls = null; }
@@ -376,10 +404,10 @@ function comeca(s) {
 
   // ---------------------------------------------------------------- as telas do app
   const carregaScript = src => new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = erro; document.body.appendChild(sc); });
-  carregaScript('dados.js').then(() => {
+  carregaScript('dados.js?v=1797952246').then(() => {
     /* global Dados */
     Dados.abre = () => listaPronta.then(l => Dados.monta(l.c));
-    return carregaScript('app.js');
+    return carregaScript('app.js?v=1797952246');
   }).catch(e => { console.error(e); aviso('Não deu para abrir o Europlay. Recarregue a página.', 1e9); });
 }
 })();
