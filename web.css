@@ -267,3 +267,20 @@ html.com-janela { overflow: hidden; }
 
 /* Nome comprido (o adulto quase sempre é) fica pequeno, em até 3 linhas. */
 .jt-nome.pequeno { font-size: clamp(1.15rem, 1.7vw, 1.5rem); line-height: 1.2; max-width: 80%; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Celular: aviso para pôr o site na tela inicial */
+.instala { position: fixed; z-index: 1000; left: .750rem; right: .750rem; bottom: calc(env(safe-area-inset-bottom) + .750rem); display: flex; align-items: center; gap: .700rem;
+  max-width: 30rem; margin: 0 auto; padding: .700rem .700rem .700rem .800rem; border-radius: 1.100rem; background: #181b24; color: #f4f1ea;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / .1), 0 .800rem 2.400rem rgb(0 0 0 / .65); transform: translateY(150%); transition: transform .4s cubic-bezier(.2, .8, .2, 1); }
+.instala.aberto { transform: none; }
+.instala img { flex: none; width: 2.750rem; height: 2.750rem; border-radius: .700rem; }
+.instala-txt { flex: 1; min-width: 0; }
+.instala-txt b { display: block; font-size: .950rem; font-weight: 750; line-height: 1.25; }
+.instala-txt small { display: block; margin-top: .150rem; font-size: .780rem; line-height: 1.3; color: rgb(244 241 234 / .65); }
+.instala .bt { flex: none; min-height: 2.400rem; padding: 0 1rem; font-size: .900rem; }
+.instala-x { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border: 0; border-radius: 50%; background: rgb(255 255 255 / .08); color: inherit; cursor: pointer; }
+.instala-x svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.instala.passos { align-items: flex-start; }
+.instala ol { margin: .400rem 0 0; padding-left: 1.150rem; font-size: .850rem; line-height: 1.5; color: rgb(244 241 234 / .85); }
+.instala ol strong { color: #fff; font-weight: 700; }
+.instala ol svg { width: 1.100em; height: 1.100em; vertical-align: -.180em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

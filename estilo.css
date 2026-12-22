@@ -41,6 +41,12 @@ svg.cheio { fill: currentColor; stroke: none; }
 .na-casa.desceu #tinta { opacity: 0; }
 #tinta img { position: absolute; left: 0; top: 0; width: 64px; height: 36px; filter: blur(9px); transform-origin: 0 0; transform: scale(34); opacity: 0; transition: opacity .8s; will-change: transform, opacity; }
 #tinta img.vez { opacity: 1; }
+/* No celular, o desfoque de uma camada do tamanho da tela pesa demais (no Safari do iPhone, principalmente).
+   A imagem é minúscula (64x36) e esticada 34 vezes: esticada ela já fica borrada. */
+@media (hover: none) {
+  #tinta img { filter: none; will-change: auto; }
+  .ad-quadro .fundo { filter: brightness(.5); transform: none; }
+}
 #tela { position: relative; z-index: 1; }
 
 /* ---------------------------------------------------------------- menu */
@@ -336,7 +342,7 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; -webkit-tap-h
 @media (orientation: portrait) {
   :root { --alto: 9.600rem; }
   .topo { grid-template: "logo onde tv" 3.500rem "menu menu menu" 3.250rem / auto 1fr auto; }
-  .topo::before { background: rgb(0 0 0 / .96); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .topo::before { background: rgb(0 0 0 / .96); }   /* sem desfoque: com o fundo quase opaco ele não aparecia e pesava muito no Safari */
   .bt-tv:not([hidden]) { display: grid; place-items: center; grid-area: tv; width: 2.900rem; height: 2.900rem; margin-right: -.500rem; border-radius: 50%; color: var(--osso); }
   .bt-tv svg { width: 1.650rem; height: 1.650rem; fill: none; stroke: currentColor; stroke-width: 1.900; stroke-linecap: round; stroke-linejoin: round; }
   .bt-tv.ligada { color: var(--verm); }

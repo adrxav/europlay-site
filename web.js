@@ -27,6 +27,43 @@ function aviso(txt, ms = 4000) {
   if (txt) relogioAviso = setTimeout(() => { a.hidden = true; }, ms);
 }
 
+// ------------------------------------------------------------------ celular: pôr o site na tela inicial
+/* Só em celular (Android ou iPhone), e só quando ainda não foi aberto pelo ícone. No Android, quando o navegador
+   deixa, o botão abre a instalação dele; senão (iPhone, ou o site em http) mostra os passos do próprio navegador. */
+(() => {
+  const ua = navigator.userAgent, iphone = /iPhone|iPod/.test(ua), android = /Android/.test(ua) && /Mobile/.test(ua);
+  const celular = iphone || android || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600 && !/iPad|Tablet/.test(ua));
+  if (!celular || matchMedia('(display-mode: standalone)').matches || navigator.standalone) return;
+  let pedido = null, aviso_ = null;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); pedido = e; });
+  addEventListener('appinstalled', () => { localStorage.setItem('ep_instala', Date.now() + 3650 * DIA); if (aviso_) aviso_.remove(); });
+  if (Date.now() - (+localStorage.getItem('ep_instala') || 0) < 3 * DIA) return;   // fechou o aviso: volta em 3 dias
+  const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  const COMPARTILHA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
+  const fecha = () => { localStorage.setItem('ep_instala', Date.now()); aviso_.classList.remove('aberto'); setTimeout(() => aviso_.remove(), 400); };
+  setTimeout(() => {
+    aviso_ = html(`<aside class="instala" role="dialog" aria-label="Adicionar o Europlay à tela inicial">
+      <img src="icone/192.png" alt=""><div class="instala-txt"><b>Europlay na tela inicial</b><small>Abra direto do ícone, como um aplicativo.</small></div>
+      <button class="bt cor" data-instala>Adicionar</button><button class="instala-x" aria-label="Agora não">${X}</button></aside>`);
+    requestAnimationFrame(() => requestAnimationFrame(() => aviso_.classList.add('aberto')));
+    $('.instala-x', aviso_).onclick = fecha;
+    $('[data-instala]', aviso_).onclick = async () => {
+      if (pedido) {
+        const p = pedido; pedido = null;
+        p.prompt();
+        const r = await p.userChoice.catch(() => ({}));
+        if (r.outcome === 'accepted') { localStorage.setItem('ep_instala', Date.now() + 3650 * DIA); aviso_.remove(); }
+        return;
+      }
+      aviso_.classList.add('passos');
+      $('.instala-txt', aviso_).innerHTML = iphone
+        ? `<b>Adicionar à Tela de Início</b><ol><li>Toque em ${COMPARTILHA} <strong>Compartilhar</strong> no navegador</li><li>Role e toque em <strong>Adicionar à Tela de Início</strong></li><li>Toque em <strong>Adicionar</strong></li></ol>`
+        : `<b>Adicionar à tela inicial</b><ol><li>Toque no menu <strong>⋮</strong> do navegador, no canto de cima</li><li>Toque em <strong>Adicionar à tela inicial</strong> (ou <strong>Instalar app</strong>)</li><li>Confirme em <strong>Adicionar</strong></li></ol>`;
+      $('[data-instala]', aviso_).remove();
+    };
+  }, 2500);
+})();
+
 // ------------------------------------------------------------------ a lista guardada no navegador
 const caixa = (() => {
   let db;
@@ -46,7 +83,7 @@ const caixa = (() => {
 
 function baixaLista(url, avisa) {
   return new Promise((ok, erro) => {
-    const w = new Worker('lista.js?v=1797963475');
+    const w = new Worker('lista.js?v=1797964096');
     w.onmessage = ({ data }) => {
       if (data.lidos) avisa(data.lidos);
       else { w.terminate(); data.erro ? erro(Error(data.erro)) : ok(data.pronto); }
@@ -126,7 +163,7 @@ function entrada(erro) {
 
 function sai(usuario) {
   localStorage.removeItem('ep_sessao');
-  (usuario ? caixa.apaga('lista_' + usuario) : Promise.resolve()).then(() => { location.hash = ''; location.reload(); });
+  (usuario ? Promise.all([caixa.apaga('lista_' + usuario), caixa.apaga('eps_' + usuario)]) : Promise.resolve()).then(() => { location.hash = ''; location.reload(); });
 }
 
 // ------------------------------------------------------------------ depois de entrar
@@ -142,11 +179,35 @@ function comeca(s) {
     if (guardada) await preparaHost(guardada.base);
     const forca = sessionStorage.getItem('ep_atualiza');   // "Atualizar lista": baixa de novo, mas fica com a guardada se o servidor falhar
     sessionStorage.removeItem('ep_atualiza');
-    if (guardada && !forca && Date.now() - guardada.em < DIA) return guardada;
-    const nova = () => baixaLista(semHttps(s.lista), lidos => mostraBaixando(lidos)).then(async l => { await preparaHost(l.base); l.em = Date.now(); caixa.grava('lista_' + s.usuario, l); return l; });
-    if (guardada && !forca) { nova().catch(() => {}); return guardada; }   // abre com a de ontem e troca na próxima vez
-    try { return await nova(); } catch (e) { if (guardada) return guardada; throw e; } finally { mostraBaixando(0); }
+    if (guardada && !forca && guardada.v === 2 && Date.now() - guardada.em < DIA) return abreLista(guardada);   // a do formato antigo é trocada já
+    /* A lista vem do Worker já em texto: o catálogo num texto só (o navegador guarda e lê texto muito mais rápido
+       que milhares de objetos, o que pesa muito no Safari do iPhone) e os episódios à parte, lidos só ao abrir uma série. */
+    const nova = () => baixaLista(semHttps(s.lista), lidos => mostraBaixando(lidos)).then(async l => {
+      await preparaHost(l.base);
+      l.em = Date.now();
+      const eps = l.eps; delete l.eps;
+      await caixa.grava('eps_' + s.usuario, eps);
+      caixa.grava('lista_' + s.usuario, l);
+      l.eps = eps;
+      return l;
+    });
+    if (guardada && !forca) { setTimeout(() => nova().catch(() => {}), 20000); return abreLista(guardada); }   // abre com a de ontem e troca na próxima vez
+    try { return abreLista(await nova()); } catch (e) { if (guardada) return abreLista(guardada); throw e; } finally { mostraBaixando(0); }
   })().then(l => { lista = l; return l; });
+  /** Do formato guardado para o usado: o catálogo em texto vira objeto; os episódios ficam para depois. */
+  function abreLista(g) {
+    if (g.v !== 2) return g;   // guardada antes desta versão: tudo junto, como era
+    const l = { v: 2, c: JSON.parse(g.c), base: g.base, total: g.total, em: g.em };
+    if (g.eps) epsGuardados = g.eps;
+    return l;
+  }
+  let epsGuardados = null;
+  async function episodiosDe(num) {
+    if (lista && lista.v !== 2) return (lista.eps && lista.eps[num]) || [];
+    if (!epsGuardados) epsGuardados = (await caixa.le('eps_' + s.usuario)) || {};
+    const e = epsGuardados[num];
+    return typeof e === 'string' ? (epsGuardados[num] = JSON.parse(e)) : e || [];
+  }
 
   let barra;
   function mostraBaixando(lidos) {
@@ -216,9 +277,9 @@ function comeca(s) {
   const diz = (o, r) => setTimeout(() => window.doAparelho && window.doAparelho(o, r), 0);
 
   // ---------------------------------------------------------------- episódios
-  function detalhe(tipo, num, nome) {
+  async function detalhe(tipo, num, nome) {
     if (tipo !== 'serie' || !lista) return {};
-    const l = lista.eps[num] || [], serie = lista.c.series.find(x => x[3] === num), capa = serie ? serie[2] : '';
+    const l = await episodiosDe(num), serie = lista.c.series.find(x => x[3] === num), capa = serie ? serie[2] : '';
     const temporadas = [...new Set(l.map(x => x[0]))], episodios = [];
     temporadas.forEach((tn, s) => {
       l.filter(x => x[0] === tn).forEach((x, e) => {
@@ -570,7 +631,7 @@ function comeca(s) {
     esquece: (tipo, nome) => { poe('v:' + tipo + ':' + nome, 0); diz('marcas', resumo()); },
     detalhe: (chave, tipo, num, nome) => {
       listaPronta.then(() => (tipo === 'filme' && num ? infoDoFilme(num)
-        : tipo === 'serie' ? infoDaSerie(num).catch(() => ({})).then(i => ({ ...i, ...detalhe(tipo, num, nome) }))
+        : tipo === 'serie' ? infoDaSerie(num).catch(() => ({})).then(async i => ({ ...i, ...(await detalhe(tipo, num, nome)) }))
         : detalhe(tipo, num, nome))).then(d => diz('detalhe', { chave, d }), () => diz('detalhe', { chave, d: null }));
     },
     toca: j => {
@@ -1117,10 +1178,10 @@ function comeca(s) {
   // ---------------------------------------------------------------- as telas do app
   const carregaScript = src => new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = erro; document.body.appendChild(sc); });
   // Os perfis vêm do banco: espera um pouco mais por eles (na segunda visita já estão guardados aqui).
-  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797963475')).then(() => {
+  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797964096')).then(() => {
     /* global Dados */
     Dados.abre = () => listaPronta.then(l => Dados.monta(l.c));
-    return carregaScript('app.js?v=1797963475');
+    return carregaScript('app.js?v=1797964096');
   }).catch(e => { console.error(e); aviso('Não deu para abrir o Europlay. Recarregue a página.', 1e9); });
 }
 })();

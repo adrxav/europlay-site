@@ -109,6 +109,12 @@ async function baixa(url, avisa) {
 
 if (typeof module !== 'undefined') module.exports = { leitor, baixa };
 else onmessage = async ({ data }) => {
-  try { postMessage({ pronto: await baixa(data.url, lidos => postMessage({ lidos })) }); }
+  try {
+    const f = await baixa(data.url, lidos => postMessage({ lidos }));
+    // Em texto: passar e guardar texto é muito mais leve para a tela (e para o Safari) do que milhares de objetos.
+    const eps = {};
+    for (const k in f.eps) eps[k] = JSON.stringify(f.eps[k]);
+    postMessage({ pronto: { v: 2, c: JSON.stringify(f.c), eps, base: f.base, total: f.total } });
+  }
   catch (e) { postMessage({ erro: String(e && e.message || e) }); }
 };
