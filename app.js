@@ -67,6 +67,10 @@ const ic = {
   parecidos: linha('M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'),
   fala: linha('M3 5h18v12h-9l-5 4v-4H3zM7 10h4M14 10h3M7 13h7'),
   tira: linha('m5 5 14 14M19 5 5 19'),
+  seta: linha('m9 5 7 7-7 7'),
+  cheia: linha('M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'),
+  som: linha('M4 9.5v5h3.5L12 18V6L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11'),
+  mudo: linha('M4 9.5v5h3.5L12 18V6L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5'),
   estrela: '<svg class="cheio estrela" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3 7 7 .600-5.300 4.700L18.300 22 12 17.700 5.700 22l1.600-7.700L2 9.600 9 9z"/></svg>',
 };
 /** Letras da maior palavra: o CSS usa para o título nunca quebrar no meio nem vazar. */
@@ -350,7 +354,7 @@ function paraClipe() {
   corpo.classList.remove('clipe');
   Aparelho.paraClipe();
 }
-addEventListener('scroll', () => { if (clipeItem) paraClipe(); }, { passive: true });
+addEventListener('scroll', () => { if (clipeItem && !clipeItem.matches('.tv-video')) paraClipe(); }, { passive: true });
 function enche(i, f, t) {
   const c = $('.cena', i), chave = t.det && t.det.fundo || t.img;
   if (c.dataset.chave !== chave) { c.dataset.chave = chave; c.innerHTML = foto(t, '', 780); }
@@ -505,36 +509,219 @@ function paraPrevia() {
   corpo.classList.remove('previa');
 }
 
-// ------------------------------------------------------------------ ao vivo, grupo e busca
+// ------------------------------------------------------------------ ao vivo: categorias à esquerda, prévia do canal à direita
+// O servidor só tem grupos soltos; aqui eles viram subcategorias dentro de temas.
 let grupoCanal = '', escolhendo = false;
+const TEMAS = [
+  ['Abertos', /^(abertos|globo filiais|sbt filiais|record filiais|band filiais|\+ ?sbt)$/],
+  ['Esportes', /^(esportes|espn|sportv|premiere|esportes pay-per-view|cazetv|caze tv)$/],
+  ['Filmes e Séries', /^(filmes e series|hbo|telecine|\+ ?hbo ?max|\+ ?disney|\+ ?paramount|\+ ?prime.*)$/],
+  ['Infantis', /infantis/],
+  ['Notícias e Variedades', /^(noticias|documentarios|variedades|musica|religiosos|reality|eventos e novidades)$/],
+  ['24 Horas', /^(24 horas|\+ ?fast|\+ ?pluto ?tv.*)$/],
+  ['Internacionais', /^(argentina|chile|estados unidos|mexico|portugal|uruguay|uruguai)$/],
+  ['Qualidade', /^(uhd 4k|4k|legendados)$/],
+  ['Rádios', /^radios?$/],
+];
+const semAcento = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^canais\s*\|\s*/, '').trim();
+const SIGLAS = /^(hbo|espn|sbt|uhd|4k|ppv|tv|br|us|dazn|eua|uk|fhd|hd|sd)$/i;
+const ACENTOS = { series: 'Séries', noticias: 'Notícias', documentarios: 'Documentários', musica: 'Música', radios: 'Rádios', mexico: 'México', caze: 'Cazé', sportv: 'SporTV', cazetv: 'CazéTV', plutotv: 'PlutoTV', hbomax: 'HBO Max', reality: 'Reality' };
+/** "CANAIS | GLOBO FILIAIS" -> "Globo Filiais" */
+const nomeGrupo = g => g.replace(/^canais\s*\|\s*/i, '').toLowerCase().split(/(\s+|-|\/)/).map((p, i) => {
+  if (!p.trim() || /^(-|\/)$/.test(p)) return p;
+  const so = p.replace(/^\+/, ''), mais = p.startsWith('+') ? '+' : '';
+  if (SIGLAS.test(so)) return mais + so.toUpperCase();
+  if (i && /^(e|de|da|do|das|dos)$/.test(so)) return mais + so;
+  const a = ACENTOS[so] || so;
+  return mais + a[0].toUpperCase() + a.slice(1);
+}).join('');
+function temasCanais() {
+  const fav = Object.keys(canaisFav).map(id => porId[id]).filter(t => t && limpo(t));
+  const vistos = recentes(canais).filter(Boolean).slice(0, 30);
+  const cats = [];
+  if (fav.length) cats.push({ n: 'Favoritos', subs: [{ n: 'Favoritos', l: fav }] });
+  if (vistos.length) cats.push({ n: 'Vistos há pouco', subs: [{ n: 'Vistos há pouco', l: vistos }] });
+  const tema = new Map([...TEMAS.map(([n]) => [n, []]), ['Outros', []]]);
+  for (const [g, l] of doTipo('canal')) {
+    const s = semAcento(g), t = (TEMAS.find(([, re]) => re.test(s)) || ['Outros'])[0];
+    tema.get(t).push({ n: nomeGrupo(g), l });
+  }
+  for (const [n, subs] of tema) if (subs.length) cats.push({ n, subs });
+  return cats;
+}
+const tv = { cat: -1, sub: -1, foco: '', canal: '' };   // onde a pessoa está na lista e o canal da prévia
+let relogioTv, epgs = {}, tvCats = [], tvVolta = null;
+// O voltar do controle (e do navegador) sobe um nível na lista de canais.
+addEventListener('popstate', () => { if (atual === '#/aovivo' && location.hash === '#/aovivo' && tvVolta) tvVolta(); });
+const ROW = 80;   // canais desenhados por vez
 function aoVivo() {
   document.title = 'Canais ao vivo | Europlay';
-  const canaisDe = new Map(doTipo('canal'));
-  if (!canaisDe.size) { tela.innerHTML = T.length ? '<main class="pagina lista"><h1 class="forte">Canais ao vivo</h1><div class="vazio"><p>Sua lista não tem canais ao vivo.</p></div></main>' : semTitulos(); return; }
-  const favoritos = Object.keys(canaisFav).map(id => porId[id]).filter(limpo), vistos = recentes(canais).slice(0, 30);
-  const todos = [...(favoritos.length ? [['Favoritos', favoritos]] : []), ...(vistos.length ? [['Vistos há pouco', vistos]] : []), ...canaisDe];
-  let g = todos.find(x => x[0] === grupoCanal);
-  if (!g) { g = todos[0]; grupoCanal = g[0]; }
-  tela.innerHTML = `<main class="pagina lista"><div class="cabeca"><h1 class="forte">Canais ao vivo</h1><button class="bt" data-abre="guia">Guia de programação</button><button class="bt" data-escolher aria-pressed="${escolhendo}">${escolhendo ? 'Pronto' : 'Marcar favoritos'}</button></div>
-    ${escolhendo ? '<p class="conta dica">Toque nos canais para marcar ou desmarcar.</p>' : ''}
-    <div class="categorias" role="group" aria-label="Grupos de canais">${todos.map(([n], i) => `<button data-grupo="${i}" aria-pressed="${n === grupoCanal}">${esc(n)}</button>`).join('')}</div>
-    <div class="grade canais"></div></main>`;
-  aosPoucos($('.grade'), g[1], canal, 60);
-  const escolhido = $('[data-grupo][aria-pressed=true]');
-  escolhido.parentNode.scrollLeft = escolhido.offsetLeft - innerWidth / 3;
-  tela.onclick = e => {
-    const b = e.target.closest('[data-grupo]');
-    if (b) grupoCanal = todos[b.dataset.grupo][0];
-    else if (e.target.closest('[data-escolher]')) escolhendo = !escolhendo;
-    else return;
-    volteiAgora = !b;
-    const y = b ? 0 : scrollY;
-    aoVivo();
-    scrollTo(0, y);
-    $(b ? '[data-grupo][aria-pressed=true]' : '[data-escolher]').focus({ preventScroll: true });
+  if (!doTipo('canal').length) { tela.innerHTML = T.length ? '<main class="pagina lista"><h1 class="forte">Canais ao vivo</h1><div class="vazio"><p>Sua lista não tem canais ao vivo.</p></div></main>' : semTitulos(); return; }
+  let cats = tvCats = temasCanais();
+  if (tv.cat >= cats.length) { tv.cat = -1; tv.sub = -1; }
+  const noSite = !!Aparelho.somPrevia;
+  tela.innerHTML = `<main class="pagina lista aovivo"><div class="cabeca"><h1 class="forte">Canais ao vivo</h1><button class="bt" data-abre="guia">Guia de programação</button></div>
+    <div class="tv">
+      <nav class="tv-lista" aria-label="Categorias de canais"></nav>
+      <section class="tv-palco" aria-live="polite">
+        <div class="tv-video"><img class="tv-logo" alt="">
+          <div class="tv-cima"><b class="tv-nome"></b><span class="tv-vivo">AO VIVO</span></div>
+          <div class="tv-baixo">${noSite ? `<button class="tv-bt" data-tv-som aria-label="Som">${ic.som}</button>` : ''}<span class="tv-barra"><i></i></span><span class="tv-vivo2">AO VIVO</span><button class="tv-bt" data-tv-cheia aria-label="Assistir em tela cheia">${ic.cheia}</button></div>
+        </div>
+        <div class="tv-info"><span class="tv-mini"><img alt=""></span>
+          <div class="tv-agora"><small></small><b></b><span></span></div><div class="tv-prox"><small>Próximo programa</small><b></b><span></span></div></div>
+      </section>
+    </div></main>`;
+  const lista = $('.tv-lista');
+  const desenha = foco => {
+    const cat = cats[tv.cat], sub = cat && cat.subs[tv.sub];
+    let html = '';
+    if (!cat) html = cats.map((c, i) => linhaTv(`data-cat="${i}"`, primeiroDe(c), c.n, quantos(c.subs.reduce((n, s) => n + s.l.length, 0), 'canal', 'canais'))).join('');
+    else if (!sub) html = `<button class="tv-linha tv-volta" data-volta-tv>${ic.volta}<b>${esc(cat.n)}</b></button>` + cat.subs.map((s, i) => linhaTv(`data-sub="${i}"`, s.l[0], s.n, quantos(s.l.length, 'canal', 'canais'))).join('');
+    else html = `<button class="tv-linha tv-volta" data-volta-tv>${ic.volta}<b>${esc(cat.subs.length > 1 ? sub.n : cat.n)}</b></button>`;
+    lista.innerHTML = html;
+    lista.scrollTop = 0;
+    if (sub) maisCanais(sub.l);
+    const f = foco && $(foco, lista) || $('.tv-linha:not(.tv-volta)', lista) || $('.tv-linha', lista);
+    if (f) { ($('.tv-abre', f) || f).focus({ preventScroll: true }); aparece(f); }
+    previaDe(f);
   };
+  const maisCanais = l => {
+    const tem = $$('[data-canal]', lista).length;
+    if (tem >= l.length) return;
+    lista.insertAdjacentHTML('beforeend', l.slice(tem, tem + ROW).map(t => `<div class="tv-linha tv-canal${t.id === tv.canal ? ' vez' : ''}" data-linha="${t.id}">
+      <button class="tv-abre" data-canal="${t.id}" data-toca="${t.id}"><span class="tv-ico">${t.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : ''}</span><b>${esc(t.titulo)}</b>${ic.play}</button>
+      <button class="tv-estrela" data-fav="${t.id}" aria-label="Favorito" aria-pressed="${!!canaisFav[t.id]}">${ic.estrela}</button></div>`).join(''));
+  };
+  lista.addEventListener('scroll', () => {
+    const sub = cats[tv.cat] && cats[tv.cat].subs[tv.sub];
+    if (sub && lista.scrollTop + lista.clientHeight > lista.scrollHeight - 500) maisCanais(sub.l);
+  }, { passive: true });
+  const sobe = () => history.pushState({ n: passos, tv: 1 }, '');
+  const abreCat = i => { tv.cat = i; tv.sub = cats[i].subs.length === 1 ? 0 : -1; sobe(); desenha(); };
+  const volta = tvVolta = () => {
+    const cat = cats[tv.cat];
+    if (cat && tv.sub >= 0 && cat.subs.length > 1) { const s = tv.sub; tv.sub = -1; desenha(`[data-sub="${s}"]`); }
+    else if (cat) {
+      const nome = cat.n; tv.cat = -1; tv.sub = -1;
+      cats = tvCats = temasCanais();   // a estrela pode ter criado ou esvaziado Favoritos
+      desenha(`[data-cat="${Math.max(0, cats.findIndex(c => c.n === nome))}"]`);
+    }
+  };
+  const voltaUm = () => { if (tv.cat < 0) return; if (history.state && history.state.tv) history.back(); else volta(); };
+  tela.onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if ('cat' in b.dataset) abreCat(+b.dataset.cat);
+    else if ('sub' in b.dataset) { tv.sub = +b.dataset.sub; sobe(); desenha(); }
+    else if ('voltaTv' in b.dataset) voltaUm();
+    else if (b.dataset.fav) {
+      const t = porId[b.dataset.fav], sim = !canaisFav[t.id];
+      favorita(t, sim);
+      b.setAttribute('aria-pressed', sim);
+    } else if ('tvCheia' in b.dataset) { const t = porId[tv.canal]; if (t) toca(t); }
+    else if ('tvSom' in b.dataset) Aparelho.somPrevia();
+  };
+  // Mouse e controle: a prévia segue o que está em foco ou embaixo do ponteiro.
+  lista.addEventListener('focusin', e => { aparece(e.target.closest('.tv-linha')); previaDe(e.target); });
+  lista.addEventListener('pointerover', e => { const b = e.target.closest('.tv-linha'); if (b && !teclas) previaDe(b); });
+  tela.onkeydown = e => {
+    const eu = document.activeElement;
+    if (!lista.contains(eu)) return;
+    const linhas = $$('.tv-linha', lista), linha = eu.closest('.tv-linha'), n = linhas.indexOf(linha);
+    const vai = l => { if (!l) return; const alvo = $('.tv-abre', l) || l; alvo.focus({ preventScroll: true }); aparece(l); };
+    let usou = true;
+    if (e.key === 'ArrowDown') { vai(linhas[n + 1]); const sub = cats[tv.cat] && cats[tv.cat].subs[tv.sub]; if (sub && n > linhas.length - 6) maisCanais(sub.l); }
+    else if (e.key === 'ArrowUp') { if (n > 0) vai(linhas[n - 1]); else foca($('.menu [aria-current]') || $('.menu a')); }
+    else if (e.key === 'ArrowRight') { if (eu.matches('.tv-abre')) $('.tv-estrela', linha).focus({ preventScroll: true }); else if (eu.matches('[data-cat],[data-sub]')) eu.click(); else if (eu.matches('.tv-estrela')) $('[data-tv-cheia]').focus(); }
+    else if (e.key === 'ArrowLeft') { if (eu.matches('.tv-estrela')) $('.tv-abre', linha).focus({ preventScroll: true }); else voltaUm(); }
+    else usou = false;
+    if (usou) { e.preventDefault(); e.stopImmediatePropagation(); }
+  };
+  const aparece = l => {
+    if (!l) return;
+    const a = l.offsetTop, b = a + l.offsetHeight;
+    if (a < lista.scrollTop + 8) lista.scrollTop = a - 8;
+    else if (b > lista.scrollTop + lista.clientHeight - 8) lista.scrollTop = b - lista.clientHeight + 8;
+  };
+  desenha(tv.foco);
+}
+const primeiroDe = c => c.subs[0] && c.subs[0].l[0];
+function linhaTv(dados, t, nome, conta) {
+  return `<button class="tv-linha tv-grupo" ${dados}><span class="tv-ico">${t && t.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : ''}</span><span class="tv-texto"><b>${esc(nome)}</b><small>${conta}</small></span>${ic.seta}</button>`;
+}
+/** O canal da prévia: o próprio canal, ou o primeiro da categoria ou subcategoria em foco. */
+function previaDe(el) {
+  if (!el) return;
+  const cats = tvCats, b = el.closest('[data-canal],[data-cat],[data-sub],[data-linha]');
+  let t = null;
+  if (b && b.dataset.canal) t = porId[b.dataset.canal];
+  else if (b && b.dataset.linha) t = porId[b.dataset.linha];
+  else if (b && 'cat' in b.dataset) t = primeiroDe(cats[+b.dataset.cat] || { subs: [] });
+  else if (b && 'sub' in b.dataset) { const c = cats[tv.cat]; t = c && c.subs[+b.dataset.sub] && c.subs[+b.dataset.sub].l[0]; }
+  else { const c = cats[tv.cat], s = c && c.subs[Math.max(0, tv.sub)]; t = s && s.l[0]; }
+  if (b) tv.foco = seletorTv(b);
+  if (!t) return;
+  mostraCanal(t);
+  clearTimeout(relogioTv);
+  if (t.id === tv.canal && clipeItem) return;
+  relogioTv = setTimeout(() => tocaPrevia(t), 650);
+}
+const seletorTv = b => b.dataset.canal ? `[data-canal="${b.dataset.canal}"]` : 'cat' in b.dataset ? `[data-cat="${b.dataset.cat}"]` : 'sub' in b.dataset ? `[data-sub="${b.dataset.sub}"]` : '';
+const hora = s => new Date(s * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+/** Nome, logo e programação do canal no palco, antes mesmo do vídeo chegar. */
+function mostraCanal(t) {
+  const p = $('.tv-palco');
+  if (!p) return;
+  $$('.tv-canal.vez').forEach(x => x.classList.toggle('vez', x.dataset.linha === t.id));
+  const minha = $(`.tv-canal[data-linha="${t.id}"]`);
+  if (minha) minha.classList.add('vez');
+  if (p.dataset.canal === t.id) return;
+  p.dataset.canal = t.id;
+  $('.tv-nome', p).textContent = t.titulo;
+  const logo = $('.tv-logo', p), mini = $('.tv-mini img', p);
+  logo.src = mini.src = t.img || ''; logo.hidden = mini.hidden = !t.img;
+  $('.tv-agora small', p).textContent = 'Agora na ' + t.titulo;
+  programacao(t, null);
+  const e = epgs[t.id];
+  if (e && Date.now() - e.em < 5 * 60000) programacao(t, e.l);
+  else if (Aparelho.epg) { const ped = montaPedido(t); if (ped) Aparelho.epg(t.id, JSON.stringify(ped.itens[ped.i])); }
+}
+function programacao(t, l) {
+  const p = $('.tv-palco');
+  if (!p || p.dataset.canal !== t.id) return;
+  const agora = Date.now() / 1000, i = l ? l.findIndex(x => x.a <= agora && x.b > agora) : -1, o = l && l[i], d = l && (l[i + 1] || (i < 0 ? l.find(x => x.a > agora) : null));
+  $('.tv-agora b', p).textContent = o ? o.t : l ? 'Sem programação agora' : 'Carregando a programação…';
+  $('.tv-agora span', p).textContent = o ? hora(o.a) + ' – ' + hora(o.b) : '';
+  $('.tv-prox', p).hidden = !d;
+  if (d) { $('.tv-prox b', p).textContent = d.t; $('.tv-prox span', p).textContent = hora(d.a) + ' – ' + hora(d.b); }
+  $('.tv-barra i', p).style.width = o ? Math.min(100, (agora - o.a) / (o.b - o.a) * 100) + '%' : '100%';
+}
+/** Resposta do aparelho com a programação curta do servidor (títulos em base64). */
+function chegouEpg(r) {
+  if (!r || !r.k) return;
+  const dec = s => { try { return new TextDecoder().decode(Uint8Array.from(atob(s || ''), c => c.charCodeAt(0))).trim(); } catch (e) { return s || ''; } };
+  const l = ((r.r && r.r.epg_listings) || []).map(x => ({ t: dec(x.title), a: +x.start_timestamp, b: +(x.stop_timestamp || x.end_timestamp) })).filter(x => x.t && x.a && x.b).sort((x, y) => x.a - y.a);
+  epgs[r.k] = { l, em: Date.now() };
+  const t = porId[r.k];
+  if (t) programacao(t, l);
+}
+function tocaPrevia(t) {
+  const v = $('.tv-video');
+  if (!v || atual !== '#/aovivo' || document.hidden || !window.Aparelho || !Aparelho.clipe) return;
+  const ped = montaPedido(t);
+  if (!ped) return;
+  paraClipe();
+  tv.canal = t.id;
+  mostraCanal(t);
+  const q = v.getBoundingClientRect(), r = devicePixelRatio || 1;
+  clipeItem = v;
+  furo(q);
+  corpo.classList.add('clipe');
+  Aparelho.clipe(JSON.stringify({ tipo: 'canal', alvo: '.tv-video', item: ped.itens[ped.i], x: Math.round(q.left * r), y: Math.round(q.top * r), w: Math.round(q.width * r), h: Math.round(q.height * r) }));
 }
 
+// ------------------------------------------------------------------ grupo e busca
 let grupoAdulto = '';
 /** Aba Adulto: os grupos adultos de canais, filmes e séries, só depois de liberada em Ajustes. */
 function paginaAdulto() {
@@ -870,6 +1057,7 @@ let primeiras, minhas = 0, ultimas = '';
 const esperaMarcas = new Promise(ok => { primeiras = ok; });
 window.doAparelho = (oque, r) => {
   if (oque === 'detalhe') Dados.chegou(r);
+  else if (oque === 'epg') chegouEpg(r);
   else if (oque === 'recarregou') { if (r) location.reload(); else aviso(''); }
   else if (oque === 'clipe') { if (clipeItem) { if (r === -1) paraClipe(); else clipeItem.classList.toggle('rodando', !!r); } }
   else if (oque === 'previa') { corpo.classList.toggle('previa', !!r && /^#\/titulo\/[^/]+$/.test(atual)); if (!r) { previaChave = ''; corpo.classList.remove('so-filme'); } calma(); }
@@ -1050,7 +1238,7 @@ document.addEventListener('focusin', e => {
   if (!teclas) return;
   const a = e.target;
   if (a.matches('.item')) acende(a, chegando);
-  else {
+  else if (!a.closest('.tv')) {
     apaga();
     if (a.closest('.banner,header') && !chegando) scrollTo({ top: 0, behavior: 'smooth' });
     if (a.dataset.parte) { const p = $('#p-' + a.dataset.parte); if (p) p.scrollIntoView({ block: 'start', behavior: 'smooth' }); }

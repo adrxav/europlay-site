@@ -46,7 +46,7 @@ const caixa = (() => {
 
 function baixaLista(url, avisa) {
   return new Promise((ok, erro) => {
-    const w = new Worker('lista.js?v=1797956345');
+    const w = new Worker('lista.js?v=1797957612');
     w.onmessage = ({ data }) => {
       if (data.lidos) avisa(data.lidos);
       else { w.terminate(); data.erro ? erro(Error(data.erro)) : ok(data.pronto); }
@@ -318,11 +318,46 @@ function comeca(s) {
     const fim = tipo === 'canal' ? 'm3u8' : it.x || 'mp4';
     return semHttps(`${(lista && lista.base) || credenciais.base}/${pasta}/${enc(credenciais.u)}/${enc(credenciais.p)}/${it.id}.${fim}`);
   }
+  let hlsPronto = null;
+  const carregaHls = () => window.Hls ? Promise.resolve() : hlsPronto || (hlsPronto = new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js'; sc.onload = ok; sc.onerror = () => { hlsPronto = null; erro(); }; document.head.appendChild(sc); }));
+  let canalPrev = null;
+  async function previaCanal(p) {
+    paraPreviaCanal();
+    const onde = document.querySelector(p.alvo);
+    if (!onde) { diz('clipe', -1); return; }
+    const v = document.createElement('video'), eu = canalPrev = { v, h: null };
+    v.playsInline = true; v.muted = !comSom;
+    const erro = () => { if (canalPrev === eu) { paraPreviaCanal(); diz('clipe', -1); } };
+    v.addEventListener('playing', () => { if (canalPrev === eu) diz('clipe', 1); });
+    v.addEventListener('error', erro);
+    onde.prepend(v);   // atrás do nome e dos botões
+    somDaPrevia();
+    try {
+      const url = endereco('canal', p.item);
+      if (/\.m3u8(\?|$)/.test(url) && !v.canPlayType('application/vnd.apple.mpegurl')) {
+        await carregaHls();
+        if (canalPrev !== eu) return;
+        eu.h = new window.Hls({ maxBufferLength: 10 });
+        eu.h.on(window.Hls.Events.ERROR, (e, d) => { if (d.fatal) erro(); });
+        eu.h.loadSource(url);
+        eu.h.attachMedia(v);
+      } else v.src = url;
+      v.play().catch(() => { if (canalPrev !== eu) return; v.muted = true; somDaPrevia(); v.play().catch(() => {}); });
+    } catch (e) { erro(); }
+  }
+  function paraPreviaCanal() {
+    const c = canalPrev;
+    canalPrev = null;
+    if (!c) return;
+    if (c.h) c.h.destroy();
+    c.v.pause(); c.v.removeAttribute('src'); c.v.load(); c.v.remove();
+  }
+  const somDaPrevia = () => { const b = document.querySelector('[data-tv-som]'); if (b) { const mudo = !canalPrev || canalPrev.v.muted; b.innerHTML = mudo ? ICO.mudo : ICO.som; b.setAttribute('aria-label', mudo ? 'Ligar o som' : 'Tirar o som'); } };
   async function carrega(url, pos) {
     if (hls) { hls.destroy(); hls = null; }
     $('.falha-sala').hidden = true;
     if (/\.m3u8(\?|$)/.test(url) && !video.canPlayType('application/vnd.apple.mpegurl')) {
-      if (!window.Hls) await new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js'; sc.onload = ok; sc.onerror = erro; document.head.appendChild(sc); });
+      await carregaHls();
       hls = new window.Hls({ maxBufferLength: 20 });
       hls.on(window.Hls.Events.ERROR, (e, d) => { if (d.fatal) falhou(); });
       hls.loadSource(url);
@@ -503,7 +538,15 @@ function comeca(s) {
     },
     previa: j => previa(JSON.parse(j)),
     paraPrevia,
-    paraClipe: () => {},
+    // Prévia do canal na tela de canais ao vivo: toca dentro do quadro da direita (no app é o player nativo atrás da página).
+    clipe: j => { const p = JSON.parse(j); if (p.alvo) previaCanal(p); else diz('clipe', -1); },
+    paraClipe: () => paraPreviaCanal(),
+    somPrevia: () => { comSom = !(canalPrev && !canalPrev.v.muted); localStorage.setItem('ep_som', comSom ? '1' : '0'); if (canalPrev) canalPrev.v.muted = !comSom; somDaPrevia(); },
+    epg: (k, item) => {
+      let it = {};
+      try { it = JSON.parse(item); } catch (e) { /* sem canal */ }
+      api('action=get_short_epg&limit=4&stream_id=' + enc(it.id || '')).then(r => diz('epg', { k, r }), () => diz('epg', { k, r: null }));
+    },
     vitrine: () => {},
     perfis: () => { telaPerfis(false); },
     confereSenha: () => false,
@@ -1003,10 +1046,10 @@ function comeca(s) {
   // ---------------------------------------------------------------- as telas do app
   const carregaScript = src => new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = erro; document.body.appendChild(sc); });
   // Os perfis vêm do banco: espera um pouco mais por eles (na segunda visita já estão guardados aqui).
-  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797956345')).then(() => {
+  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797957612')).then(() => {
     /* global Dados */
     Dados.abre = () => listaPronta.then(l => Dados.monta(l.c));
-    return carregaScript('app.js?v=1797956345');
+    return carregaScript('app.js?v=1797957612');
   }).catch(e => { console.error(e); aviso('Não deu para abrir o Europlay. Recarregue a página.', 1e9); });
 }
 })();
