@@ -910,7 +910,7 @@ function paginaAdulto(parte = '', n) {
   else {
     const banners = b.destaques, mais = cont.length ? maisAssistidos(cont, b) : [];
     const destaque = b.estudios.filter(g => g.nome !== 'Filmes' && g.nome !== 'Outros').map(g => g.l.find(t => !banners.includes(t))).filter(Boolean).slice(0, 24);
-    corpoAd = `${banners.length ? `<section class="ad-banner" aria-label="Lançamentos"><div class="ad-cenas">${banners.map((t, i) => `<div class="ad-cena${i ? '' : ' vez'}">${fotosAd()[t.id] ? `<img class="ad-foto" src="${fotosAd()[t.id]}" alt="">` : capaAd(t) ? foto(t, i ? 'loading="lazy"' : '') : ''}</div>`).join('')}</div>
+    corpoAd = `${banners.length ? `<section class="ad-banner" aria-label="Lançamentos"><div class="ad-cenas">${banners.map((t, i) => `<div class="ad-cena${i ? '' : ' vez'}" data-id="${t.id}">${fotosAd()[t.id] ? `<img class="ad-foto" src="${fotosAd()[t.id]}" alt="">` : capaAd(t) ? foto(t, i ? 'loading="lazy"' : '') : ''}</div>`).join('')}</div>
         <div class="ad-texto"><p class="ad-selo-lanc">Lançamentos</p><h1 class="forte"></h1><p class="ad-dados"></p><a class="bt cor" data-assiste-ad>${ic.play}<span>Assistir agora</span></a></div>
         <div class="ad-pontos">${banners.map((_, i) => `<button data-ponto="${i}" aria-label="Destaque ${i + 1}"${i ? '' : ' aria-current="true"'}></button>`).join('')}</div></section>` : ''}
       ${fileiraAd('Continuar assistindo', cont.slice(0, 20), cont.length > 20 && '#/adulto/continuar', true, true)}
@@ -960,13 +960,51 @@ function fotoDoVideo(t, v) {
   try { c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); } catch (e) { return ''; }
   guardaTempo(t, v.currentTime);
   try {
-    const u = c.toDataURL('image/jpeg', .68), o = fotosAd();
-    delete o[t.id]; o[t.id] = u;
-    const ks = Object.keys(o);
-    while (ks.length > 160) delete o[ks.shift()];
-    for (let i = 0; i < 3; i++) { try { localStorage.setItem('ep_cenas', JSON.stringify(o)); break; } catch (e) { Object.keys(o).slice(0, 30).forEach(k => delete o[k]); } }
+    const u = c.toDataURL('image/jpeg', .68);
+    guardaNoAparelho(t.id, u);
+    sobeCapa(t, u);
     return u;
   } catch (e) { semCors = true; quadros.set(t.id, c); return c; }
+}
+function guardaNoAparelho(id, u) {
+  const o = fotosAd();
+  delete o[id]; o[id] = u;
+  const ks = Object.keys(o);
+  while (ks.length > 160) delete o[ks.shift()];
+  for (let i = 0; i < 3; i++) { try { localStorage.setItem('ep_cenas', JSON.stringify(o)); break; } catch (e) { Object.keys(o).slice(0, 30).forEach(k => delete o[k]); } }
+}
+/** Capas tiradas das cenas ficam guardadas no banco: o que um aparelho já tirou chega pronto para todos os outros. */
+const NUVEM_CAPAS = 'https://wznkbbmpqqgfhzlqoglf.supabase.co/rest/v1/rpc/', CHAVE_CAPAS = 'sb_publishable_JDFYqdJvkLMCs-TdzK4Gog_F2lVLzXO';
+const chaveCapa = t => { const m = /^https?:\/\/([^/:]+)/.exec(enderecoDe(t)); return m ? m[1] + '/' + t.id : ''; };
+const nuvem = (f, corpo) => fetch(NUVEM_CAPAS + f, { method: 'POST', headers: { apikey: CHAVE_CAPAS, 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
+function sobeCapa(t, u) { const k = chaveCapa(t); if (k && u.length < 70000) nuvem('capas_ad_poe', { cid: k, cfoto: u }).catch(() => {}); }
+const pedidosNuvem = new Map(), jaPerguntou = new Set();
+let esperaNuvem = 0, buscandoNuvem = 0;
+/** Junta os vídeos sem capa que apareceram e pergunta ao banco de uma vez; a fila de fotos espera a resposta (no máximo 3 s). */
+function perguntaNuvem(t) {
+  if (!t || fotoDe(t.id) || jaPerguntou.has(t.id)) return;
+  const k = chaveCapa(t);
+  if (!k) return;
+  jaPerguntou.add(t.id); pedidosNuvem.set(k, t);
+  clearTimeout(esperaNuvem);
+  esperaNuvem = setTimeout(async () => {
+    const lote = new Map(pedidosNuvem); pedidosNuvem.clear();
+    buscandoNuvem++;
+    const solta = setTimeout(() => { buscandoNuvem = Math.max(0, buscandoNuvem - 1); proxFoto(); }, 3000);
+    try {
+      const r = await (await nuvem('capas_ad_le', { ids: [...lote.keys()] })).json();
+      (Array.isArray(r) ? r : []).forEach(x => { const t = lote.get(x.id); if (t && x.foto) { guardaNoAparelho(t.id, x.foto); pintaCapa(t.id, x.foto); } });
+    } catch (e) {}
+    clearTimeout(solta);
+    buscandoNuvem = Math.max(0, buscandoNuvem - 1);
+    for (let i = filaFoto.length - 1; i >= 0; i--) { const [t, pronto] = filaFoto[i]; if (fotoDe(t.id)) { filaFoto.splice(i, 1); pronto(fotoDe(t.id)); } }
+    proxFoto();
+  }, 150);
+}
+/** Põe a capa que chegou do banco nos cartões e no destaque que ainda estão sem ela. */
+function pintaCapa(id, u) {
+  $$(`[data-cena="${id}"] .ad-quadro, [data-foto="${id}"] .ad-quadro`).forEach(q => { if (!$('img.ad-img, img.ad-foto, canvas', q)) { poeFoto(q, u, 'ad-img cheia'); q.parentNode.classList.add('com-foto'); } });
+  $$(`.ad-cena[data-id="${id}"]`).forEach(c => { if (!$('img, canvas', c)) c.insertAdjacentHTML('afterbegin', `<img class="ad-foto" src="${u}" alt="">`); });
 }
 function guardaFoto(t, v, cena) {
   const u = fotoDoVideo(t, v);
@@ -985,7 +1023,9 @@ function pedeFoto(t, pronto) {
   proxFoto();
 }
 function proxFoto() {
-  if (tirando || cenaAd || !filaFoto.length || document.hidden) return;
+  if (tirando || buscandoNuvem || pedidosNuvem.size || !filaFoto.length || document.hidden) return;
+  // As capas vêm antes: o destaque que está tocando trechos solta a conexão e volta depois (o cartão com o mouse em cima, não).
+  if (cenaAd) { if (!(cartaoVivo && cartaoVivo.contains(cenaAd))) paraCenaAd(); return; }
   const [t, pronto] = filaFoto.shift();
   if (fotoDe(t.id)) { pronto(fotoDe(t.id)); return proxFoto(); }
   const url = enderecoDe(t);
@@ -1023,8 +1063,8 @@ function olhaFotos(raiz) {
     olhoFoto.unobserve(el);
     // Sem CORS a foto não fica guardada e seria tirada de novo a cada visita: aí só Favoritos, Continuar e as categorias.
     if (semCors && !el.dataset.cena && !el.matches('.ad-cat') && !fotoDe(el.dataset.foto)) return;
-    if (t) pedeFoto(t, u => { if (!el.isConnected) return; poeFoto($('.ad-quadro, .ad-cat-fundo', el) || el, u, el.matches('.ad-cat') ? 'ad-cat-img' : 'ad-img cheia'); el.classList.add('com-foto'); });
-  }), { rootMargin: '150px' });
+    if (t) { perguntaNuvem(t); pedeFoto(t, u => { if (!el.isConnected) return; poeFoto($('.ad-quadro, .ad-cat-fundo', el) || el, u, el.matches('.ad-cat') ? 'ad-cat-img' : 'ad-img cheia'); el.classList.add('com-foto'); }); }
+  }), { rootMargin: '400px' });
   const olha = r => $$('[data-foto]', r).forEach(x => olhoFoto.observe(x));
   olha(raiz);
   mudouFoto = new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) { if (n.matches('[data-foto]')) olhoFoto.observe(n); olha(n); } })));
@@ -1103,7 +1143,8 @@ function bannerAdulto(l) {
   const area = $('.ad-banner');
   if (!area || !l.length) return;
   const h1 = $('h1', area), dd = $('.ad-dados', area), bt = $('[data-assiste-ad]', area);
-  let troca = 0, desde = 0, espera = 0;
+  let troca = 0, desde = 0, espera = 0, tenta = 0;
+  l.forEach(t => { if (!fotoDe(t.id)) perguntaNuvem(t); });
   const mostra = i => {
     paraCenaAd();
     clearTimeout(espera);
@@ -1114,8 +1155,8 @@ function bannerAdulto(l) {
     h1.textContent = t.titulo;
     dd.innerHTML = [quatroK(t) ? '<span class="tec">4K</span>' : '', esc(t.estudio || t.grupo), t.det && t.det.dur ? minutos(t.det.dur) : ''].filter(Boolean).join(' <i>•</i> ');
     bt.href = '#/titulo/' + t.id;   // abre a janela do título (no PC) ou a página dele, como antes
-    desde = Date.now();
-    const comeca = () => { if (!area.isConnected || giraAdulto !== l.indexOf(t)) return; if (tirando || filaFoto.length || cartaoVivo) { espera = setTimeout(comeca, 800); return; } cenasAd(t, cena); };
+    desde = Date.now(); tenta = 0;
+    const comeca = () => { if (!area.isConnected || giraAdulto !== l.indexOf(t)) return; if (tirando || filaFoto.length || cartaoVivo || buscandoNuvem) { espera = setTimeout(comeca, 800); return; } tenta++; cenasAd(t, cena); };
     espera = setTimeout(comeca, 1200);
   };
   mostra(Math.min(giraAdulto, l.length - 1));
@@ -1123,7 +1164,9 @@ function bannerAdulto(l) {
   troca = setInterval(() => {
     if (!area.isConnected) { clearInterval(troca); clearTimeout(espera); paraCenaAd(); return; }
     if (area.matches(':hover') || area.contains(document.activeElement) || cartaoVivo) { desde = Date.now(); return; }
-    if (Date.now() - desde > (cenaAd ? 24000 : 8000)) mostra(giraAdulto + 1);
+    if (Date.now() - desde > (cenaAd ? 24000 : 8000)) return mostra(giraAdulto + 1);
+    // As capas tiraram o vídeo do destaque: com a fila vazia, ele volta a tocar.
+    if (!cenaAd && tenta && tenta < 3 && !tirando && !filaFoto.length && !buscandoNuvem && Date.now() - desde > 1500) { tenta++; cenasAd(l[giraAdulto], $$('.ad-cena', area)[giraAdulto]); }
   }, 1000);
   area.addEventListener('click', e => { const p = e.target.closest('[data-ponto]'); if (p) { e.preventDefault(); mostra(+p.dataset.ponto); } });
   let x0 = null;
