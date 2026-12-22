@@ -46,7 +46,7 @@ const caixa = (() => {
 
 function baixaLista(url, avisa) {
   return new Promise((ok, erro) => {
-    const w = new Worker('lista.js?v=1797952246');
+    const w = new Worker('lista.js?v=1797952499');
     w.onmessage = ({ data }) => {
       if (data.lidos) avisa(data.lidos);
       else { w.terminate(); data.erro ? erro(Error(data.erro)) : ok(data.pronto); }
@@ -259,7 +259,9 @@ function comeca(s) {
     if (modo === 'atras') { paraPrevia(); diz('previa', 0); return; }
     const f = $('.falha-sala');
     f.hidden = false;
-    f.textContent = 'Não deu para abrir este vídeo. O servidor pode estar ocupado ou a sua lista já está em uso em outra tela.';
+    const quatroK = video.error && video.error.code === 4 && pedido && /4k|uhd|2160/i.test(pedido.nome + ' ' + (item && item.n || ''));
+    f.textContent = quatroK ? 'Este título está em 4K, num formato que este computador não consegue tocar no navegador. Procure a versão sem 4K do mesmo filme.'
+      : 'Não deu para abrir este vídeo. O servidor pode estar ocupado ou a sua lista já está em uso em outra tela.';
   }
   video.addEventListener('error', falhou);
   video.addEventListener('playing', () => { $('.falha-sala').hidden = true; if (modo === 'atras') diz('previa', 1); });
@@ -404,10 +406,10 @@ function comeca(s) {
 
   // ---------------------------------------------------------------- as telas do app
   const carregaScript = src => new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = erro; document.body.appendChild(sc); });
-  carregaScript('dados.js?v=1797952246').then(() => {
+  carregaScript('dados.js?v=1797952499').then(() => {
     /* global Dados */
     Dados.abre = () => listaPronta.then(l => Dados.monta(l.c));
-    return carregaScript('app.js?v=1797952246');
+    return carregaScript('app.js?v=1797952499');
   }).catch(e => { console.error(e); aviso('Não deu para abrir o Europlay. Recarregue a página.', 1e9); });
 }
 })();
