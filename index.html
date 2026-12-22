@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<script>if(location.protocol==='https:'&&!/github\.io$/.test(location.hostname))location.replace('http:'+location.href.slice(6))</script>
+<script>/* O site roda em http na porta 8080: o Chrome não força https em porta própria, e os vídeos da lista só existem em http. */if(/europlay\.site$/.test(location.hostname)&&(location.protocol==='https:'||location.port!=='8080'))location.replace('http://'+location.hostname+':8080'+location.pathname+location.search+location.hash)</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0a0c12">
