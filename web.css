@@ -97,7 +97,7 @@ body:has(#entrada) .topo, body:has(#entrada) .baixo { display: none; }
   .casa { padding-top: 0; }
   .casa > .banner { margin: 0; height: min(56.25vw, 100vh); min-height: 30rem; border-radius: 0; box-shadow: none; background: transparent; }
   .casa > .banner::after { display: none; }
-  .casa > .banner .cenas { -webkit-mask-image: linear-gradient(#000 60%, transparent 97%); mask-image: linear-gradient(#000 60%, transparent 97%); }
+  .casa > .banner .cenas { position: absolute; inset: 0; -webkit-mask-image: linear-gradient(#000 60%, transparent 97%); mask-image: linear-gradient(#000 60%, transparent 97%); }
   .casa > .banner .cenas::after { background: linear-gradient(90deg, rgb(10 12 18 / .8), rgb(10 12 18 / .3) 34%, transparent 58%); }
   .casa > .banner .texto { left: var(--lado); padding: 0 0 calc(8vw + 2.5rem); max-width: 42rem; }
   .casa > .banner .etiquetas { right: calc(var(--lado) + 4.2rem); bottom: calc(8vw + 3.1rem); }
