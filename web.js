@@ -46,7 +46,7 @@ const caixa = (() => {
 
 function baixaLista(url, avisa) {
   return new Promise((ok, erro) => {
-    const w = new Worker('lista.js?v=1797952499');
+    const w = new Worker('lista.js?v=1797952851');
     w.onmessage = ({ data }) => {
       if (data.lidos) avisa(data.lidos);
       else { w.terminate(); data.erro ? erro(Error(data.erro)) : ok(data.pronto); }
@@ -181,7 +181,7 @@ function comeca(s) {
       const x = remoto[k], a = marcas[k];
       if (x && (!a || (x.em || 0) > (a.em || 0))) { marcas[k] = x; mudou = true; }
     }
-    if (mudou) { salva(); if (iniciou && !tocando()) diz('marcas', resumo()); }
+    if (mudou) { salva(); mostraAvatar(); if (iniciou && !tocando()) diz('marcas', resumo()); }
   }
   const puxa = () => banco('le_marcas', { p_chave: s.chave }).then(r => { if (r) junta(r); }).catch(() => {});
   const primeiraPuxada = Promise.race([puxa(), new Promise(ok => setTimeout(ok, 4000))]);
@@ -387,7 +387,7 @@ function comeca(s) {
     paraPrevia,
     paraClipe: () => {},
     vitrine: () => {},
-    perfis: () => { if (confirm(`Sair da conta ${conta.perfil} neste computador?`)) sai(s.usuario); },
+    perfis: () => escolheAvatar(),
     confereSenha: () => false,
     trailer: id => open('https://www.youtube.com/watch?v=' + enc(id), '_blank', 'noopener'),
     compartilha: txt => {
@@ -404,12 +404,38 @@ function comeca(s) {
     },
   };
 
+  // ---------------------------------------------------------------- avatar (os mesmos 8 desenhos do app; a escolha vale em todo computador)
+  const avatar = () => { const a = vale('a:avatar'); return a >= 1 && a <= 8 ? a - 1 : 0; };
+  function mostraAvatar() {
+    document.querySelectorAll('img[src$="avatar.png"], img[data-avatar]').forEach(i => { i.dataset.avatar = 1; i.src = 'avatares/' + avatar() + '.png'; });
+  }
+  let janela = null;
+  function escolheAvatar() {
+    if (janela) return;
+    janela = html(`<div class="janela-perfil" role="dialog" aria-modal="true" aria-label="Seu perfil"><div class="caixa-perfil">
+        <h2>${esc(conta.perfil)}</h2><p>Escolha o seu avatar</p>
+        <div class="avatares">${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<button data-av="${i}" aria-pressed="${i === avatar()}" aria-label="Avatar ${i + 1}"><img src="avatares/${i}.png" alt=""></button>`).join('')}</div>
+        <div class="acoes-perfil"><button class="bt" data-fecha>Fechar</button><button class="bt" data-sai>Sair da conta</button></div>
+      </div></div>`);
+    const fecha = () => { if (janela) janela.remove(); janela = null; };
+    janela.addEventListener('click', e => {
+      const b = e.target.closest('[data-av]');
+      if (b) { poe('a:avatar', +b.dataset.av + 1); mostraAvatar(); fecha(); aviso('Avatar trocado'); }
+      else if (e.target.closest('[data-sai]')) { if (confirm(`Sair da conta ${conta.perfil} neste computador?`)) sai(s.usuario); }
+      else if (e.target.closest('[data-fecha]') || e.target === janela) fecha();
+    });
+    janela.addEventListener('keydown', e => { e.stopImmediatePropagation(); if (e.key === 'Escape') fecha(); });
+    $('[aria-pressed="true"]', janela).focus();
+  }
+  addEventListener('keydown', e => { if (janela) { e.stopImmediatePropagation(); if (e.key === 'Escape') { janela.remove(); janela = null; } } }, true);
+  mostraAvatar();
+
   // ---------------------------------------------------------------- as telas do app
   const carregaScript = src => new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = erro; document.body.appendChild(sc); });
-  carregaScript('dados.js?v=1797952499').then(() => {
+  carregaScript('dados.js?v=1797952851').then(() => {
     /* global Dados */
     Dados.abre = () => listaPronta.then(l => Dados.monta(l.c));
-    return carregaScript('app.js?v=1797952499');
+    return carregaScript('app.js?v=1797952851');
   }).catch(e => { console.error(e); aviso('Não deu para abrir o Europlay. Recarregue a página.', 1e9); });
 }
 })();
