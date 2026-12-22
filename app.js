@@ -786,31 +786,133 @@ function tocaPrevia(t) {
 }
 
 // ------------------------------------------------------------------ grupo e busca
-let grupoAdulto = '';
-/** Aba Adulto: os grupos adultos de canais, filmes e séries, só depois de liberada em Ajustes. */
-function paginaAdulto() {
+// ------------------------------------------------------------------ aba Adulto
+/** A aba Adulto é um mundo à parte: o continuar, os favoritos e a busca dela só têm adulto, e o resto do app nunca mostra adulto. */
+let grupoAdulto = '', procuraAdulto = '', giraAdulto = 0, jaAdulto = null;
+const ehAdulto = t => !!(t && t.adulto);
+const quatroK = t => /\b(4k|uhd|2160p?)\b/i.test(t.nome + ' ' + t.grupo) || !!(t.det && t.det.alt >= 2000);
+const icAd = {
+  casa: linha('M3 11 12 4l9 7M5.500 9.500V20h4.500v-6h4v6h4.500V9.500'),
+  busca: linha('M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.500 15.500 21 21'),
+  relogio: linha('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.500 2'),
+  coracao: ic.amei, grade: ic.parecidos,
+  quatro: linha('M2.500 5h19v14h-19zM6 9v4h3.500M9.500 9v6M14 9v6M17.500 9 14 12.500 17.500 15'),
+};
+const tempoAd = (t, segue) => segue ? (t.tipo === 'serie' ? siglaDaParada(t) : resta(t)) : t.det && t.det.dur ? minutos(t.det.dur) : '';
+const cartaoAd = (t, segue) => t.tipo === 'canal' ? canal(t) : `<a class="ad-card${t.img ? '' : ' sem-foto'}" href="#/titulo/${t.id}"${segue ? ` data-toca="${t.id}"` : ''} aria-label="${segue ? 'Continuar ' : ''}${esc(t.titulo)}"><span class="ad-quadro">${t.img ? `<img class="fundo" src="${esc(tam(t.img, 92))}" alt="" loading="lazy" decoding="async"><img class="ad-img" src="${esc(tam(t.img, 342))}" alt="" loading="lazy" decoding="async">` : `<b>${esc(t.titulo)}</b>`}${quatroK(t) ? '<em class="ad-4k">4K</em>' : ''}${(x => x ? `<em class="ad-tempo">${esc(x)}</em>` : '')(tempoAd(t, segue))}${segue ? barrinha(andamento(t)) : ''}</span><span class="ad-nome">${esc(t.titulo)}</span></a>`;
+const fileiraAd = (nome, l, tudo, segue) => l.length ? `<section class="ad-fileira"><div class="ad-cabeca"><h2>${esc(nome)}</h2>${tudo ? `<a class="ad-todos" href="${tudo}">Ver todos <span aria-hidden="true">›</span></a>` : ''}</div><div class="ad-trilho">${l.map(t => cartaoAd(t, segue)).join('')}</div></section>` : '';
+const gradeAd = l => `<div class="ad-grade">${l.map(t => cartaoAd(t)).join('')}</div>`;
+
+/** Montado uma vez por lista: os grupos adultos, os lançamentos e o que é 4K. */
+function baseAdulto() {
+  if (jaAdulto && jaAdulto.T === T) return jaAdulto;
+  const grupos_ = ['canal', 'filme', 'serie'].flatMap(q => grupos[q] ? [...grupos[q]].filter(([, l]) => l[0].adulto)
+    .map(([n, l]) => ({ nome: q === 'canal' ? n : n + (q === 'filme' ? ' · Filmes' : ' · Séries'), l, q })) : []);
+  const vod = grupos_.filter(g => g.q !== 'canal').flatMap(g => g.l);
+  const lanc = vod.filter(t => t.img).sort((a, b) => (b.quando || 0) - (a.quando || 0));
+  return jaAdulto = { T, grupos: grupos_, vod, lanc, k4: vod.filter(quatroK) };
+}
+const continuarAd = () => Object.keys(visto).sort((a, b) => visto[b].em - visto[a].em).map(id => porId[id]).filter(t => ehAdulto(t) && t.tipo !== 'canal');
+const favoritosAd = () => [...Object.keys(lista).map(id => [id, lista[id]]), ...Object.keys(canaisFav).map(id => [id, canaisFav[id]])]
+  .sort((a, b) => (b[1].em || 0) - (a[1].em || 0)).map(([id]) => porId[id]).filter(ehAdulto);
+/** Do que a pessoa mais assiste aqui: outros títulos das categorias adultas que ela mais abre. */
+function maisAssistidos(cont, b) {
+  const peso = {};
+  cont.forEach((t, i) => { peso[t.grupo] = (peso[t.grupo] || 0) + 1 + (cont.length - i) / cont.length; });
+  const ja = new Set(cont.map(t => t.id)), filas = Object.keys(peso).sort((x, y) => peso[y] - peso[x])
+    .map(g => (b.grupos.find(x => x.q !== 'canal' && x.l[0].grupo === g) || { l: [] }).l.filter(t => t.img && !ja.has(t.id)));
+  const out = [];
+  for (let v = 0; out.length < 24 && filas.some(f => f.length) && v < 40; v++) for (const f of filas) if (f.length && out.length < 24) out.push(f.shift());
+  return out;
+}
+
+function paginaAdulto(parte = '', n) {
   document.title = 'Adulto | Europlay';
   if (!adulto) { location.replace('#/ajustes'); return; }
-  const todos = ['canal', 'filme', 'serie'].flatMap(q => grupos[q] ? [...grupos[q]].filter(([, l]) => l[0].adulto)
-    .map(([n, l]) => [q === 'canal' ? n : n + (q === 'filme' ? ' · Filmes' : ' · Séries'), l, q]) : []);
-  if (!todos.length) { tela.innerHTML = '<main class="pagina lista"><h1 class="forte">Adulto</h1><div class="vazio"><p>Sua lista não tem conteúdo adulto.</p></div></main>'; return; }
-  let g = todos.find(x => x[0] === grupoAdulto);
-  if (!g) { g = todos[0]; grupoAdulto = g[0]; }
-  tela.innerHTML = `<main class="pagina lista"><div class="cabeca"><h1 class="forte">Adulto</h1></div>
-    <div class="categorias" role="group" aria-label="Grupos adultos">${todos.map(([n], i) => `<button data-grupo="${i}" aria-pressed="${n === grupoAdulto}">${esc(n)}</button>`).join('')}</div>
-    <div class="grade${g[2] === 'canal' ? ' canais' : ''}"></div></main>`;
-  aosPoucos($('.grade'), g[1], g[2] === 'canal' ? canal : cartaz, 60);
-  const escolhido = $('[data-grupo][aria-pressed=true]');
-  escolhido.parentNode.scrollLeft = escolhido.offsetLeft - innerWidth / 3;
-  tela.onclick = e => {
-    const b = e.target.closest('[data-grupo]');
-    if (!b) return;
-    grupoAdulto = todos[b.dataset.grupo][0];
-    volteiAgora = false;
-    paginaAdulto();
-    scrollTo(0, 0);
-    $('[data-grupo][aria-pressed=true]').focus({ preventScroll: true });
+  const b = baseAdulto();
+  if (!b.grupos.length) { tela.innerHTML = '<main class="pagina lista"><h1 class="forte">Adulto</h1><div class="vazio"><p>Sua lista não tem conteúdo adulto.</p></div></main>'; return; }
+  const cont = continuarAd(), favs = favoritosAd();
+  const menu = [['', icAd.casa, 'Início'], ['buscar', icAd.busca, 'Pesquisar'], ['continuar', icAd.relogio, 'Continuar assistindo'], ['favoritos', icAd.coracao, 'Favoritos'], ['4k', icAd.quatro, '4K'], ['categorias', icAd.grade, 'Categorias']];
+  const ativo = parte === 'grupo' ? 'categorias' : parte;
+  let corpoAd = '';
+  if (parte === 'buscar') corpoAd = `<h1 class="ad-titulo">Pesquisar no Adulto</h1><input class="campo ad-procura" id="procura-ad" type="search" enterkeyhint="search" autocomplete="off" aria-label="Pesquisar no conteúdo adulto" placeholder="Pesquisar só no conteúdo adulto" value="${esc(procuraAdulto)}"><div id="achados-ad"></div>`;
+  else if (parte === 'continuar') corpoAd = `<h1 class="ad-titulo">Continuar assistindo</h1>${cont.length ? `<div class="ad-grade">${cont.map(t => cartaoAd(t, true)).join('')}</div>` : '<div class="vazio"><p>O que você começar a ver aqui aparece nesta lista, só dentro da aba Adulto.</p></div>'}`;
+  else if (parte === 'favoritos') corpoAd = `<h1 class="ad-titulo">Favoritos</h1>${favs.length ? gradeAd(favs) : '<div class="vazio"><p>Toque em “Minha lista” num vídeo adulto para guardar aqui. Os favoritos adultos ficam só nesta aba.</p></div>'}`;
+  else if (parte === '4k') corpoAd = `<h1 class="ad-titulo">4K</h1>${b.k4.length ? '<div class="ad-grade" id="grade-ad"></div>' : '<div class="vazio"><p>Sua lista não tem vídeos adultos em 4K.</p></div>'}`;
+  else if (parte === 'categorias') corpoAd = `<h1 class="ad-titulo">Categorias</h1><div class="ad-cats">${b.grupos.map((g, i) => `<a class="ad-cat" href="#/adulto/grupo/${i}">${g.l[0].img ? `<img src="${esc(g.q === 'canal' ? g.l[0].img : tam(g.l[0].img, 342))}" alt="" loading="lazy">` : ''}<span><b>${esc(g.nome)}</b><small>${quantos(g.l.length, g.q === 'canal' ? 'canal' : 'vídeo', g.q === 'canal' ? 'canais' : 'vídeos')}</small></span></a>`).join('')}</div>`;
+  else if (parte === 'grupo') { const g = b.grupos[+n] || b.grupos[0]; grupoAdulto = g.nome; corpoAd = `<h1 class="ad-titulo">${esc(g.nome)}</h1><div class="${g.q === 'canal' ? 'grade canais' : 'ad-grade'}" id="grade-ad"></div>`; }
+  else if (parte === 'lancamentos') corpoAd = `<h1 class="ad-titulo">Lançamentos</h1><div class="ad-grade" id="grade-ad"></div>`;
+  else {
+    const banners = b.lanc.slice(0, 6), mais = cont.length ? maisAssistidos(cont, b) : [];
+    const destaque = b.grupos.filter(g => g.q !== 'canal').map(g => g.l.find(t => t.img && !banners.includes(t))).filter(Boolean).slice(0, 24);
+    corpoAd = `${banners.length ? `<section class="ad-banner" aria-label="Lançamentos"><div class="ad-cenas">${banners.map((t, i) => `<div class="ad-cena${i ? '' : ' vez'}">${foto(t, i ? 'loading="lazy"' : '')}</div>`).join('')}</div>
+        <div class="ad-texto"><p class="ad-selo-lanc">Lançamentos</p><h1 class="forte"></h1><p class="ad-dados"></p><a class="bt cor" data-assiste-ad>${ic.play}<span>Assistir agora</span></a></div>
+        <div class="ad-pontos">${banners.map((_, i) => `<button data-ponto="${i}" aria-label="Destaque ${i + 1}"${i ? '' : ' aria-current="true"'}></button>`).join('')}</div></section>` : ''}
+      ${fileiraAd('Continuar assistindo', cont.slice(0, 20), cont.length > 20 && '#/adulto/continuar', true)}
+      ${fileiraAd('Lançamentos', b.lanc.slice(0, 24), b.lanc.length > 24 && '#/adulto/lancamentos')}
+      ${mais.length ? fileiraAd('Mais Assistidos', mais) : fileiraAd('Destaques', destaque, '#/adulto/categorias')}
+      ${fileiraAd('Favoritos', favs.slice(0, 20), favs.length > 20 && '#/adulto/favoritos')}
+      ${fileiraAd('4K', b.k4.filter(t => t.img).slice(0, 24), b.k4.length > 24 && '#/adulto/4k')}
+      ${b.grupos.slice(0, 12).map((g, i) => g.q === 'canal' ? '' : fileiraAd(g.nome, g.l.slice(0, 18), g.l.length > 18 && `#/adulto/grupo/${i}`)).join('')}`;
+  }
+  tela.innerHTML = `<main class="pagina adulto-pg"><aside class="ad-lado">
+      <div class="ad-selo"><b>18+</b><span><strong>Adulto</strong><small>Conteúdo exclusivo para maiores de 18 anos</small></span></div>
+      <nav class="ad-menu" aria-label="Adulto">${menu.map(([h, i, nome]) => `<a href="#/adulto${h ? '/' + h : ''}"${h === ativo ? ' aria-current="page"' : ''}>${i}<span>${nome}</span></a>`).join('')}</nav></aside>
+    <div class="ad-conteudo">${corpoAd}</div></main>`;
+  const grade = $('#grade-ad');
+  if (grade) {
+    const l = parte === '4k' ? b.k4 : parte === 'lancamentos' ? b.lanc : (b.grupos[+n] || b.grupos[0]).l, ehCanal = parte === 'grupo' && (b.grupos[+n] || b.grupos[0]).q === 'canal';
+    aosPoucos(grade, l, ehCanal ? canal : t => cartaoAd(t), 48);
+  }
+  const at = $('.ad-menu [aria-current]');
+  if (at) at.parentNode.scrollLeft = at.offsetLeft - innerWidth / 3;
+  if (!parte) bannerAdulto(b.lanc.slice(0, 6));
+  if (parte === 'buscar') buscaAdulto();
+}
+
+function bannerAdulto(l) {
+  const area = $('.ad-banner');
+  if (!area) return;
+  const h1 = $('h1', area), dd = $('.ad-dados', area), bt = $('[data-assiste-ad]', area);
+  const mostra = i => {
+    giraAdulto = (i + l.length) % l.length;
+    const t = l[giraAdulto];
+    $$('.ad-cena', area).forEach((c, k) => c.classList.toggle('vez', k === giraAdulto));
+    $$('[data-ponto]', area).forEach((p, k) => p.toggleAttribute('aria-current', k === giraAdulto));
+    h1.textContent = t.titulo; h1.setAttribute('style', maior(t.titulo).slice(7, -1));
+    dd.innerHTML = [quatroK(t) ? '<span class="tec">4K</span>' : '', esc(t.grupo), t.det && t.det.dur ? minutos(t.det.dur) : ''].filter(Boolean).join(' <i>•</i> ');
+    bt.href = '#/titulo/' + t.id; bt.dataset.toca = t.id;
   };
+  mostra(Math.min(giraAdulto, l.length - 1));
+  let relogio = setInterval(() => { if (!area.isConnected) return clearInterval(relogio); if (!area.matches(':hover') && !area.contains(document.activeElement)) mostra(giraAdulto + 1); }, 7000);
+  area.addEventListener('click', e => { const p = e.target.closest('[data-ponto]'); if (p) { e.preventDefault(); mostra(+p.dataset.ponto); } });
+  // arrastar o dedo para os lados troca o destaque
+  let x0 = null;
+  area.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+  area.addEventListener('touchend', e => { if (x0 === null) return; const d = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(d) > 45) mostra(giraAdulto + (d < 0 ? 1 : -1)); }, { passive: true });
+}
+
+/** Busca só no conteúdo adulto; a busca normal do app nunca acha adulto. */
+function buscaAdulto() {
+  const campo = $('#procura-ad'), alvo = $('#achados-ad');
+  const acha = () => {
+    if (!alvo.isConnected) return;
+    const q = procuraAdulto.trim(), r = q ? Busca.procura(q, true) : null;
+    if (!r) { const b = baseAdulto(); alvo.innerHTML = `<h2 class="ad-sub">Lançamentos</h2>${gradeAd(b.lanc.slice(0, 24))}`; return; }
+    const { lista: l, canais: c, quis } = r;
+    let html = quis ? `<p class="quis">Você quis dizer <button class="bt" data-quis-ad="${esc(quis)}">${esc(quis)}</button>?</p>` : '';
+    if (l.length) html += `<h2 class="ad-sub">Vídeos</h2>${gradeAd(l.slice(0, 60).map(x => x.t))}`;
+    if (c.length) html += `<h2 class="ad-sub">Canais</h2><div class="grade canais">${c.slice(0, 30).map(x => canal(x.t)).join('')}</div>`;
+    if (!l.length && !c.length) html += Dados.simples(q).replace(/[^a-z0-9]/g, '').length < 3 ? '<div class="vazio"><p>Continue escrevendo…</p></div>' : `<div class="vazio"><p>Nada encontrado para “${esc(q)}” no conteúdo adulto.</p></div>`;
+    alvo.innerHTML = html;
+  };
+  let demora;
+  campo.oninput = () => { procuraAdulto = campo.value; clearTimeout(demora); demora = setTimeout(acha, 180); };
+  campo.onkeydown = e => { if (e.key === 'Enter') campo.blur(); };
+  tela.onclick = e => { const q = e.target.closest('[data-quis-ad]'); if (q) { procuraAdulto = campo.value = q.dataset.quisAd; acha(); } };
+  acha();
+  setTimeout(Busca.prepara, 60);
+  if (!volteiAgora && !conta.tv) campo.focus();
 }
 
 function grupo(q, i) {
@@ -881,7 +983,7 @@ const Busca = (() => {
     return m;
   }
 
-  function procura(texto) {
+  function procura(texto, soAdulto) {
     if (!feito || feito.T !== T) monta();
     let Q = palavras(texto);
     if (Q.some(q => !VAZIAS.has(q))) Q = Q.filter(q => !VAZIAS.has(q));
@@ -892,7 +994,7 @@ const Busca = (() => {
       const melhor = new Map();
       for (const i of indices) {
         const t = T[i];
-        if (!limpo(t)) continue;
+        if (soAdulto ? !t.adulto : !limpo(t)) continue;
         const ws = feito.ws[i];
         let soma = 0, falta = 0, torto = false;
         const troca = [];
@@ -1190,7 +1292,7 @@ function rota(volta) {
   if (r === 'titulo') titulo(id, n);
   else if (r === 'lista') minhaLista();
   else if (r === 'aovivo') aoVivo();
-  else if (r === 'adulto') paginaAdulto();
+  else if (r === 'adulto') paginaAdulto(id, n);
   else if (r === 'grupo') grupo(id, n);
   else if (r === 'buscar') buscar();
   else if (r === 'ajustes') ajustes();
