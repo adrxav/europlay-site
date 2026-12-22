@@ -259,13 +259,26 @@ html.com-janela { overflow: hidden; }
 .natv-sala b { font-size: 1.4rem; }
 .natv-sala small { color: #a3a9ba; }
 
-/* ------------------------------------------------------------------ celular: o filme abre deitado */
-@media (orientation: portrait) {
-  #sala.gira { inset: auto; top: 0; left: 0; width: 100vh; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); }
-}
 @media (pointer: coarse) { .volume-sala { display: none; } }
 
 /* Nome comprido (o adulto quase sempre é) fica pequeno, em até 3 linhas. */
+@media (max-width: 760px) {
+  .janela-titulo { padding: 0; background: #14161d; }
+  .jt-caixa { width: 100%; min-height: 100%; border-radius: 0; box-shadow: none; }
+  .jt-fecha { top: .7rem; right: .7rem; background: rgb(20 22 29 / .8); }
+  .jt-topo { left: 1rem; right: 1rem; bottom: .9rem; }
+  .jt-nome { font-size: clamp(1.4rem, 7vw, 2rem); margin-bottom: .7rem; }
+  .jt-assistir { min-height: 2.5rem; padding: 0 1.2rem 0 .9rem; font-size: 1rem; }
+  .jt-midia > .bt-som { left: .7rem; right: auto; top: .7rem; bottom: auto; }
+  .jt-corpo { grid-template-columns: 1fr; gap: .8rem; padding: .6rem 1rem 1.2rem; }
+  .jt-sinopse { font-size: .98rem; }
+  .jt-eps, .jt-parecidos { padding: 0 1rem 1.4rem; }
+  .jt-eps h3, .jt-parecidos h3 { font-size: 1.2rem; }
+  .jt-ep { grid-template-columns: 1.6rem 7.5rem 1fr; gap: .6rem; padding: .7rem .3rem; }
+  .jt-num { font-size: 1.1rem; }
+  .jt-ep-txt span { -webkit-line-clamp: 2; }
+  .jt-grade { grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+}
 .jt-nome.pequeno { font-size: clamp(1.15rem, 1.7vw, 1.5rem); line-height: 1.2; max-width: 80%; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* Celular: aviso para pôr o site na tela inicial */

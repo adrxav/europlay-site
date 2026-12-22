@@ -83,7 +83,7 @@ const caixa = (() => {
 
 function baixaLista(url, avisa) {
   return new Promise((ok, erro) => {
-    const w = new Worker('lista.js?v=1797964096');
+    const w = new Worker('lista.js?v=1797979152');
     w.onmessage = ({ data }) => {
       if (data.lidos) avisa(data.lidos);
       else { w.terminate(); data.erro ? erro(Error(data.erro)) : ok(data.pronto); }
@@ -515,10 +515,8 @@ function comeca(s) {
     video.controls = false;
     video.muted = false;
     video.style.objectFit = preenche ? 'cover' : 'contain';
-    // No celular o filme já abre deitado: no Android, tela cheia travada na horizontal; no iPhone (sem as duas coisas), o player se desenha girado.
-    const cel = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700;
-    if (sala.requestFullscreen && !document.fullscreenElement) sala.requestFullscreen().then(() => { if (cel && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => sala.classList.add('gira')); }, () => { if (cel) sala.classList.add('gira'); });
-    else if (cel && !document.fullscreenElement) sala.classList.add('gira');
+    // Tela cheia quando o navegador deixa (o iPhone não deixa: lá o player já cobre a tela). O filme segue o jeito que o celular está, em pé ou deitado.
+    if (sala.requestFullscreen && !document.fullscreenElement) sala.requestFullscreen().catch(() => {});
     // O "voltar" do navegador fecha o vídeo e não mexe nas telas de trás.
     if (!(history.state && history.state.sala)) history.pushState(Object.assign({}, history.state, { sala: 1 }), '');
     if (veio) { item = p.itens[p.i]; abreItemSemCarregar(); tocaVideo(); } else abreItem(p.i, p.pos || 0);
@@ -1106,8 +1104,18 @@ function comeca(s) {
 
   // ---- janela do título por cima da página, com o filme já tocando no alto
   let modal = null, deJanela = null;
+  // Ao girar o celular, o Safari às vezes deixa um pedaço da tela antiga (um bloco branco) onde estava um vídeo: redesenha os vídeos e a página.
+  let deitadoAgora = innerWidth > innerHeight;
+  addEventListener('resize', () => {
+    const d = innerWidth > innerHeight;
+    if (d === deitadoAgora) return;
+    deitadoAgora = d;
+    setTimeout(() => {
+      document.querySelectorAll('video').forEach(v => { if (v.closest('#sala.cheio')) return; v.style.display = 'none'; void v.offsetWidth; v.style.display = ''; });
+      const y = scrollY; scrollTo(0, y + 1); scrollTo(0, y);
+    }, 350);
+  });
   document.addEventListener('click', e => {
-    if (!noPc()) return;
     const ab = e.target.closest('[data-abre-pc]'), a = !ab && e.target.closest('a[href^="#/titulo/"]');
     if (!ab && (!a || a.hasAttribute('data-toca'))) return;
     const id = ab ? ab.dataset.abrePc : a.getAttribute('href').split('/')[2], t = E().titulo(id);
@@ -1178,10 +1186,10 @@ function comeca(s) {
   // ---------------------------------------------------------------- as telas do app
   const carregaScript = src => new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = erro; document.body.appendChild(sc); });
   // Os perfis vêm do banco: espera um pouco mais por eles (na segunda visita já estão guardados aqui).
-  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797964096')).then(() => {
+  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797979152')).then(() => {
     /* global Dados */
     Dados.abre = () => listaPronta.then(l => Dados.monta(l.c));
-    return carregaScript('app.js?v=1797964096');
+    return carregaScript('app.js?v=1797979152');
   }).catch(e => { console.error(e); aviso('Não deu para abrir o Europlay. Recarregue a página.', 1e9); });
 }
 })();

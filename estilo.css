@@ -380,7 +380,7 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; -webkit-tap-h
 
   /* Continuar assistindo: bola com o play sobre o cartaz */
   .item[data-toca] .quadro::before { content: ""; position: absolute; z-index: 1; left: 50%; top: 56%; width: 2.900rem; height: 2.900rem; transform: translate(-50%, -50%); border-radius: 50%;
-    border: 2px solid rgb(255 255 255 / .9); background: rgb(0 0 0 / .45) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 4.5v15l12-7.5z' fill='%23fff'/%3E%3C/svg%3E") 58% 50% / 1.150rem no-repeat; }
+    border: 2px solid rgb(255 255 255 / .9); background: rgb(0 0 0 / .45) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.2 7v10l8-5z' fill='%23fff' stroke='%23fff' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat; box-sizing: border-box; }
 
   /* Barra de baixo, solta sobre a página */
   .baixo { display: flex; position: fixed; z-index: 6; left: 50%; bottom: calc(var(--baixo) + .800rem); transform: translateX(-50%); width: min(calc(100% - 4rem), 22rem); height: 4.200rem; padding: .350rem;
