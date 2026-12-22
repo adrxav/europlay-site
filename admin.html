@@ -8,69 +8,186 @@
 <link rel="icon" href="img/logo.png">
 <link rel="stylesheet" href="estilo.css">
 <style>
-  body { padding: 2rem 1.25rem 4rem; }
-  main { max-width: 52rem; margin: 0 auto; display: grid; gap: 2rem; }
-  .logo { width: 8rem; }
-  h1 { margin: 0; font-size: 1.8rem; }
-  h2 { margin: 0 0 .8rem; font-size: 1.25rem; }
-  section { background: var(--painel); border: 1px solid var(--linha); border-radius: 1rem; padding: 1.4rem; }
-  form { display: grid; gap: .6rem; }
-  label { font-weight: 600; }
-  textarea.campo { min-height: 5.5rem; padding: .8rem 1rem; resize: vertical; font-size: .9rem; }
-  .bt { justify-self: start; }
-  .ok { background: #12301c; border: 1px solid #2f7a45; border-radius: .8rem; padding: 1rem 1.2rem; }
-  .ok b { font-size: 1.8rem; letter-spacing: .15em; display: block; margin: .3rem 0; color: #fff; }
-  .erro { color: #ff8a80; }
-  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
-  th, td { text-align: left; padding: .6rem .4rem; border-bottom: 1px solid var(--linha); }
-  th { color: var(--cinza); font-weight: 600; }
-  td code { font-size: 1rem; letter-spacing: .08em; }
-  .desligado td { opacity: .5; }
-  .busca { margin-bottom: .8rem; }
+  :root { --fundo2: #10131c; --borda: #252b3b; --verde: #2fbf71; --amarelo: #f5b941; }
+  body { min-height: 100vh; background: radial-gradient(1200px 600px at 10% -10%, rgb(255 38 30 / .10), transparent 60%), var(--noite); }
   [hidden] { display: none !important; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .bt { min-height: 2.5rem; padding: 0 1.1rem; font-size: .92rem; border: 0; }
+  .bt.cor:hover { filter: brightness(1.1); }
+  .bt.leve { background: rgb(255 255 255 / .07); border: 1px solid var(--borda); }
+  .bt.leve:hover { background: rgb(255 255 255 / .12); }
+  .bt.perigo { background: rgb(255 38 30 / .12); color: #ff8a80; border: 1px solid rgb(255 38 30 / .35); }
+  .bt svg { width: 1.05rem; height: 1.05rem; }
+  .campo { width: 100%; }
+  .erro { color: #ff8a80; margin: 0; }
+
+  /* entrada */
+  #porta { min-height: 100vh; display: grid; place-items: center; padding: 1.5rem; }
+  .cartao-porta { width: min(100%, 24rem); background: var(--fundo2); border: 1px solid var(--borda); border-radius: 1.2rem; padding: 2rem; display: grid; gap: 1rem; box-shadow: 0 30px 80px rgb(0 0 0 / .5); }
+  .cartao-porta img { width: 7.5rem; }
+  .cartao-porta h1 { margin: .2rem 0 0; font-size: 1.5rem; }
+  .cartao-porta p { margin: 0; color: var(--cinza); font-size: .92rem; }
+  .cartao-porta form { display: grid; gap: .7rem; }
+  .cartao-porta .bt { width: 100%; }
+
+  /* topo */
+  .topo-painel { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 1rem; padding: .9rem clamp(1rem, 3vw, 2.2rem); background: rgb(10 12 18 / .88); backdrop-filter: blur(14px); border-bottom: 1px solid var(--borda); }
+  .topo-painel img { width: 6.2rem; }
+  .topo-painel .titulo-painel { font-weight: 700; color: var(--cinza); border-left: 1px solid var(--borda); padding-left: 1rem; }
+  .topo-painel .direita { margin-left: auto; display: flex; gap: .5rem; }
+  main.painel { max-width: 78rem; margin: 0 auto; padding: 1.6rem clamp(1rem, 3vw, 2.2rem) 4rem; display: grid; gap: 1.6rem; }
+
+  /* números */
+  .numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: .9rem; }
+  .numero { background: var(--fundo2); border: 1px solid var(--borda); border-radius: 1rem; padding: 1.1rem 1.2rem; display: grid; gap: .25rem; }
+  .numero small { color: var(--cinza); font-size: .82rem; font-weight: 600; }
+  .numero b { font-size: 2rem; line-height: 1.1; color: #fff; }
+  .numero i { font-style: normal; font-size: .8rem; color: var(--cinza); }
+  .numero.vermelho b { color: var(--verm); } .numero.verde b { color: var(--verde); }
+
+  .bloco { background: var(--fundo2); border: 1px solid var(--borda); border-radius: 1.1rem; padding: 1.3rem; }
+  .bloco h2 { margin: 0 0 1rem; font-size: 1.15rem; display: flex; align-items: center; gap: .6rem; }
+  .bloco h2::before { content: ""; width: .25rem; height: 1.1rem; border-radius: 9rem; background: var(--verm); }
+  .colunas { display: grid; grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); gap: 1.6rem; align-items: start; }
+  @media (max-width: 900px) { .colunas { grid-template-columns: 1fr; } }
+
+  /* liberar */
+  #f-ativa { display: grid; gap: .7rem; }
+  #f-ativa label { font-weight: 600; font-size: .9rem; }
+  textarea.campo { min-height: 6rem; padding: .8rem 1rem; resize: vertical; font-size: .88rem; }
+  .ok { background: #102a1b; border: 1px solid #2f7a45; border-radius: .9rem; padding: 1rem 1.1rem; margin-top: 1rem; display: grid; gap: .6rem; }
+  .ok .codigo-grande { font-size: 1.9rem; letter-spacing: .16em; font-weight: 800; color: #fff; }
+
+  /* lista */
+  .ferramentas { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-bottom: 1rem; }
+  .ferramentas .campo { flex: 1 1 14rem; min-height: 2.6rem; }
+  .ferramentas select.campo { flex: 0 0 auto; width: auto; padding: 0 2rem 0 .9rem; }
+  .filtros { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .filtros button { padding: .4rem .85rem; border-radius: 9rem; border: 1px solid var(--borda); background: none; color: var(--cinza); font-size: .85rem; font-weight: 600; }
+  .filtros button[aria-pressed="true"] { background: var(--osso); color: #000; border-color: var(--osso); }
+  .filtros em { font-style: normal; opacity: .6; margin-left: .25rem; }
+  .clientes { display: grid; gap: .5rem; }
+  .cliente { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: .9rem; align-items: center; width: 100%; text-align: left; padding: .8rem 1rem; border-radius: .9rem; border: 1px solid transparent; background: rgb(255 255 255 / .03); }
+  .cliente:hover, .cliente:focus-visible { border-color: var(--borda); background: rgb(255 255 255 / .06); outline: none; }
+  .cliente.bloqueado { opacity: .55; }
+  .inicial { width: 2.6rem; height: 2.6rem; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; background: linear-gradient(135deg, #ff261e, #8f0f0a); }
+  .cliente .nome { font-weight: 700; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cliente .sub { color: var(--cinza); font-size: .82rem; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cliente code { font-size: .9rem; letter-spacing: .08em; color: #fff; background: rgb(255 255 255 / .06); padding: .25rem .5rem; border-radius: .4rem; }
+  .pilula { display: inline-flex; align-items: center; gap: .35rem; font-size: .75rem; font-weight: 700; padding: .2rem .6rem; border-radius: 9rem; white-space: nowrap; }
+  .pilula::before { content: ""; width: .45rem; height: .45rem; border-radius: 50%; background: currentColor; }
+  .pilula.on { color: var(--verde); background: rgb(47 191 113 / .12); } .pilula.off { color: #ff8a80; background: rgb(255 38 30 / .12); }
+  .pilula.agora { color: var(--amarelo); background: rgb(245 185 65 / .12); }
+  @media (max-width: 640px) { .cliente { grid-template-columns: auto minmax(0, 1fr) auto; } .cliente code { display: none; } }
+  .vazio-lista { color: var(--cinza); padding: 1.5rem; text-align: center; }
+
+  /* detalhe */
+  .veu { position: fixed; inset: 0; z-index: 20; background: rgb(0 0 0 / .55); backdrop-filter: blur(3px); }
+  .gaveta { position: fixed; z-index: 21; top: 0; right: 0; bottom: 0; width: min(100%, 38rem); background: var(--fundo2); border-left: 1px solid var(--borda); overflow-y: auto; box-shadow: -30px 0 80px rgb(0 0 0 / .5); animation: entra .25s ease-out; }
+  @keyframes entra { from { transform: translateX(40px); opacity: 0; } }
+  .gaveta-topo { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: .9rem; padding: 1.1rem 1.3rem; background: rgb(16 19 28 / .95); backdrop-filter: blur(10px); border-bottom: 1px solid var(--borda); }
+  .gaveta-topo .inicial { width: 3rem; height: 3rem; font-size: 1.2rem; }
+  .gaveta-topo h2 { margin: 0; font-size: 1.2rem; }
+  .gaveta-topo .fecha { margin-left: auto; width: 2.4rem; height: 2.4rem; border-radius: 50%; border: 0; background: rgb(255 255 255 / .08); font-size: 1.3rem; }
+  .gaveta-corpo { padding: 1.2rem 1.3rem 2.5rem; display: grid; gap: 1.4rem; }
+  .acoes-cliente { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .ficha { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  .ficha div { background: rgb(255 255 255 / .03); border: 1px solid var(--borda); border-radius: .8rem; padding: .7rem .85rem; min-width: 0; }
+  .ficha dt { color: var(--cinza); font-size: .78rem; font-weight: 600; margin-bottom: .2rem; }
+  .ficha dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+  .ficha .largo { grid-column: 1 / -1; }
+  .linha-edita { display: flex; gap: .5rem; }
+  .secao h3 { margin: 0 0 .7rem; font-size: 1rem; }
+  .perfil-cab { display: flex; align-items: center; gap: .7rem; margin-bottom: .6rem; }
+  .perfil-cab img { width: 2.4rem; height: 2.4rem; border-radius: .5rem; }
+  .perfil-cab b { font-size: 1rem; }
+  .perfil-cab small { color: var(--cinza); margin-left: auto; font-size: .8rem; }
+  .perfil { border: 1px solid var(--borda); border-radius: .9rem; padding: .9rem; display: grid; gap: .7rem; }
+  .abas-perfil { display: flex; gap: .35rem; flex-wrap: wrap; }
+  .abas-perfil button { padding: .3rem .7rem; border-radius: 9rem; border: 1px solid var(--borda); background: none; color: var(--cinza); font-size: .8rem; font-weight: 600; }
+  .abas-perfil button[aria-pressed="true"] { background: var(--verm); color: #fff; border-color: var(--verm); }
+  .itens { display: grid; gap: .35rem; max-height: 17rem; overflow-y: auto; }
+  .item-hist { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .8rem; padding: .5rem .6rem; border-radius: .6rem; background: rgb(255 255 255 / .03); font-size: .88rem; }
+  .item-hist span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item-hist small { color: var(--cinza); white-space: nowrap; }
+  .item-hist .barra { grid-column: 1 / -1; height: .2rem; border-radius: 9rem; background: rgb(255 255 255 / .1); overflow: hidden; }
+  .item-hist .barra i { display: block; height: 100%; background: var(--verm); }
+  .nada { color: var(--cinza); font-size: .88rem; margin: 0; }
+  .toast { position: fixed; z-index: 40; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: var(--osso); color: #000; font-weight: 700; padding: .7rem 1.2rem; border-radius: 9rem; box-shadow: 0 10px 30px rgb(0 0 0 / .4); max-width: calc(100% - 2rem); text-align: center; }
 </style>
 </head>
 <body>
-<main>
-  <img class="logo" src="img/logo.png" alt="Europlay">
-  <section id="porta">
+<section id="porta">
+  <div class="cartao-porta">
+    <img src="img/logo.png" alt="Europlay">
     <h1>Painel do Europlay</h1>
+    <p>Libere clientes, veja quem está usando e acompanhe cada conta.</p>
     <form id="f-porta"><label for="segredo">Senha do painel</label><input class="campo" id="segredo" type="password" autocomplete="current-password">
       <button class="bt cor">Entrar</button><p class="erro" hidden>Senha errada.</p></form>
-  </section>
-  <div id="dentro" hidden>
-    <section>
-      <h2>Liberar um cliente</h2>
-      <form id="f-ativa">
-        <label for="lista">Link M3U do cliente</label>
-        <textarea class="campo" id="lista" spellcheck="false" placeholder="http://servidor/get.php?username=...&amp;password=...&amp;type=m3u_plus"></textarea>
-        <label for="nome">Nome do cliente (opcional)</label><input class="campo" id="nome" autocomplete="off">
-        <button class="bt cor">Liberar acesso</button>
-      </form>
-      <div class="ok" id="resultado" hidden></div>
-      <p class="erro" id="erro-ativa" hidden></p>
-    </section>
-    <section>
-      <h2>Clientes liberados</h2>
-      <input class="campo busca" id="busca" placeholder="Procurar por nome, usuário ou código" autocomplete="off">
-      <table><thead><tr><th>Cliente</th><th>Usuário</th><th>Código</th><th>Último uso</th><th></th></tr></thead><tbody id="clientes"></tbody></table>
-    </section>
   </div>
-</main>
+</section>
+
+<div id="dentro" hidden>
+  <header class="topo-painel"><img src="img/logo.png" alt="Europlay"><span class="titulo-painel">Painel</span>
+    <div class="direita"><button class="bt leve" id="atualiza">Atualizar</button><button class="bt leve" id="sai">Sair</button></div></header>
+  <main class="painel">
+    <div class="numeros" id="numeros"></div>
+    <div class="colunas">
+      <section class="bloco">
+        <h2>Liberar um cliente</h2>
+        <form id="f-ativa">
+          <label for="lista">Link M3U do cliente</label>
+          <textarea class="campo" id="lista" spellcheck="false" placeholder="http://servidor/get.php?username=...&amp;password=...&amp;type=m3u_plus"></textarea>
+          <label for="nome">Nome do cliente (opcional)</label><input class="campo" id="nome" autocomplete="off" placeholder="Ex.: João da Silva">
+          <button class="bt cor">Liberar acesso</button>
+        </form>
+        <div class="ok" id="resultado" hidden></div>
+        <p class="erro" id="erro-ativa" hidden></p>
+      </section>
+      <section class="bloco">
+        <h2>Clientes</h2>
+        <div class="ferramentas"><input class="campo" id="busca" type="search" placeholder="Procurar por nome, usuário ou código" autocomplete="off">
+          <select class="campo" id="ordem" aria-label="Ordem"><option value="criado">Mais novos</option><option value="usado">Último uso</option><option value="nome">Nome (A-Z)</option><option value="vistos">Mais assistiram</option></select></div>
+        <div class="filtros" id="filtros"></div>
+        <div class="clientes" id="clientes"></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div class="veu" id="veu" hidden></div>
+<aside class="gaveta" id="gaveta" hidden aria-modal="true" role="dialog"></aside>
+<div class="toast" id="toast" hidden></div>
+
 <script>
 (() => {
 'use strict';
 const BANCO = 'https://wznkbbmpqqgfhzlqoglf.supabase.co/rest/v1/rpc/', CHAVE_API = 'sb_publishable_JDFYqdJvkLMCs-TdzK4Gog_F2lVLzXO';
-const $ = s => document.querySelector(s);
+const $ = (s, d = document) => d.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const banco = (f, corpo) => fetch(BANCO + f, { method: 'POST', headers: { apikey: CHAVE_API, 'content-type': 'application/json' }, body: JSON.stringify(corpo) })
   .then(r => { if (!r.ok) throw Error('banco ' + r.status); return r.json(); });
-let segredo = sessionStorage.getItem('ep_painel') || '', todos = [];
-const site = location.origin + location.pathname.replace(/admin\.html$/, '');
+let segredo = sessionStorage.getItem('ep_painel') || '', todos = [], filtro = 'todos', aberto = null;
+// O site do cliente é sempre o endereço em http na porta 8080 (em https o Chrome bloqueia as listas).
+const site = 'http://assistir.europlay.site:8080/';
+const DIA = 864e5;
 const data = d => d ? new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca';
+function haQuanto(d) {
+  if (!d) return 'nunca usou';
+  const s = (Date.now() - new Date(d)) / 1000;
+  if (s < 90) return 'agora há pouco';
+  if (s < 3600) return `há ${Math.round(s / 60)} min`;
+  if (s < 86400) return `há ${Math.round(s / 3600)} h`;
+  if (s < 86400 * 30) { const n = Math.round(s / 86400); return `há ${n} dia${n > 1 ? 's' : ''}`; }
+  return 'em ' + new Date(d).toLocaleDateString('pt-BR');
+}
+const inicial = c => esc(((c.nome || c.usuario || '?').trim()[0] || '?').toUpperCase());
+function avisa(t) { const a = $('#toast'); a.textContent = t; a.hidden = false; clearTimeout(avisa.r); avisa.r = setTimeout(() => { a.hidden = true; }, 2400); }
+function copia(t, ok = 'Copiado!') { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => avisa(ok), () => prompt('Copie:', t)); }
+const mensagem = c => `Seu acesso ao Europlay no computador está liberado!\nEntre em ${site}\nCódigo de acesso: ${c}`;
 
 async function abre(s) {
-  // admin_lista volta vazia com senha errada: confere a senha com uma ativação sem lista (responde "lista" se a senha vale).
+  // Com senha errada o banco não devolve nada: confere com uma ativação sem lista (responde "lista" se a senha vale).
   const teste = await banco('admin_ativa', { p_segredo: s, p_lista: '', p_nome: '' });
   if (teste.erro !== 'lista') return false;
   segredo = s; sessionStorage.setItem('ep_painel', s);
@@ -79,48 +196,164 @@ async function abre(s) {
   return true;
 }
 async function mostra() {
-  todos = await banco('admin_lista', { p_segredo: segredo });
-  desenha();
+  todos = await banco('admin_painel', { p_segredo: segredo });
+  numeros(); desenha();
+}
+const usouEm = (c, dias) => c.usado && Date.now() - new Date(c.usado) < dias * DIA;
+const FILTROS = [['todos', 'Todos', () => true], ['ativos', 'Ativos', c => c.ativo], ['bloqueados', 'Bloqueados', c => !c.ativo],
+  ['hoje', 'Usaram hoje', c => usouEm(c, 1)], ['semana', 'Últimos 7 dias', c => usouEm(c, 7)], ['nunca', 'Nunca usaram', c => !c.usado]];
+function numeros() {
+  const mes = new Date(); mes.setDate(1); mes.setHours(0, 0, 0, 0);
+  const n = [['Clientes', todos.length, ''], ['Ativos', todos.filter(c => c.ativo).length, 'verde'], ['Bloqueados', todos.filter(c => !c.ativo).length, 'vermelho'],
+    ['Usaram hoje', todos.filter(c => usouEm(c, 1)).length, ''], ['Últimos 7 dias', todos.filter(c => usouEm(c, 7)).length, ''], ['Novos no mês', todos.filter(c => new Date(c.criado) >= mes).length, '']];
+  $('#numeros').innerHTML = n.map(([t, v, c]) => `<div class="numero ${c}"><small>${t}</small><b>${v}</b></div>`).join('');
+  $('#filtros').innerHTML = FILTROS.map(([k, t, f]) => `<button data-filtro="${k}" aria-pressed="${k === filtro}">${t}<em>${todos.filter(f).length}</em></button>`).join('');
 }
 function desenha() {
-  const q = $('#busca').value.trim().toLowerCase();
-  const l = todos.filter(c => !q || [c.nome, c.usuario, c.codigo].some(x => (x || '').toLowerCase().includes(q)));
-  $('#clientes').innerHTML = l.map(c => `<tr class="${c.ativo ? '' : 'desligado'}"><td>${esc(c.nome) || '—'}</td><td>${esc(c.usuario)}</td><td><code>${esc(c.codigo)}</code></td>
-    <td>${data(c.usado)}</td><td><button class="bt" data-liga="${esc(c.usuario)}" data-v="${!c.ativo}">${c.ativo ? 'Bloquear' : 'Liberar'}</button></td></tr>`).join('')
-    || '<tr><td colspan="5">Nenhum cliente ainda.</td></tr>';
+  const q = $('#busca').value.trim().toLowerCase(), f = FILTROS.find(x => x[0] === filtro)[2], o = $('#ordem').value;
+  const l = todos.filter(c => f(c) && (!q || [c.nome, c.usuario, c.codigo].some(x => (x || '').toLowerCase().includes(q))));
+  const t = d => d ? +new Date(d) : 0;
+  l.sort(o === 'nome' ? (a, b) => (a.nome || a.usuario).localeCompare(b.nome || b.usuario, 'pt-BR') : o === 'usado' ? (a, b) => t(b.usado) - t(a.usado)
+    : o === 'vistos' ? (a, b) => b.vistos - a.vistos : (a, b) => t(b.criado) - t(a.criado));
+  $('#clientes').innerHTML = l.map(c => `<button class="cliente ${c.ativo ? '' : 'bloqueado'}" data-abre="${esc(c.usuario)}">
+      <span class="inicial">${inicial(c)}</span>
+      <span><span class="nome">${esc(c.nome) || esc(c.usuario)}</span><span class="sub">${esc(c.usuario)} · ${haQuanto(c.usado)} · ${c.perfis || 0} perfil${c.perfis === 1 ? '' : 's'} · ${c.vistos || 0} assistidos</span></span>
+      <code>${esc(c.codigo)}</code>
+      ${!c.ativo ? '<span class="pilula off">Bloqueado</span>' : usouEm(c, 1 / 24) ? '<span class="pilula agora">Usando agora</span>' : '<span class="pilula on">Ativo</span>'}</button>`).join('')
+    || `<p class="vazio-lista">${todos.length ? 'Nenhum cliente com esse filtro.' : 'Nenhum cliente ainda. Libere o primeiro ao lado.'}</p>`;
 }
+
+// ---- detalhe de um cliente
+const TIPOS = { v: 'Assistindo', f: 'Favoritos', c: 'Canais' };
+function grupos(d) {
+  // chave: "perfil/v:filme:Nome" (sem perfil = conta antes dos perfis)
+  const por = {};
+  for (const it of d.itens) {
+    const m = /^(?:(.*)\/)?([vcf]):(.*)$/.exec(it.k);
+    if (!m) continue;
+    const [, perfil = '', tipo, resto] = m;
+    if (tipo === 'f' && !it.v) continue;   // favorito tirado
+    const p = por[perfil] || (por[perfil] = { v: [], f: [], c: [] });
+    const [qual, ...nome] = tipo === 'c' ? ['canal', resto] : resto.split(':');
+    p[tipo].push({ qual, nome: tipo === 'c' ? resto : nome.join(':'), v: it.v, em: it.em });
+  }
+  return por;
+}
+function linhaItem(x, tipo) {
+  let extra = haQuanto(x.em), pro = 0;
+  if (tipo === 'v' && Array.isArray(x.v)) {
+    if (x.qual === 'serie') extra = `T${(x.v[0] || 0) + 1} E${(x.v[1] || 0) + 1} · ` + extra;
+    else { pro = Math.min(100, +x.v[1] || 0); if (pro) extra = pro + '% · ' + extra; }
+  }
+  const rotulo = x.qual === 'serie' ? 'Série' : x.qual === 'filme' ? 'Filme' : 'Canal';
+  return `<div class="item-hist"><span title="${esc(x.nome)}">${esc(x.nome)}</span><small>${rotulo} · ${extra}</small>${pro ? `<span class="barra"><i style="width:${pro}%"></i></span>` : ''}</div>`;
+}
+async function detalhe(usuario) {
+  aberto = usuario;
+  const g = $('#gaveta');
+  g.innerHTML = '<div class="gaveta-corpo"><p class="nada">Abrindo…</p></div>'; g.hidden = false; $('#veu').hidden = false;
+  let d;
+  try { d = await banco('admin_detalhe', { p_segredo: segredo, p_usuario: usuario }); } catch (e) { g.innerHTML = '<div class="gaveta-corpo"><p class="erro">Sem conexão. Tente de novo.</p></div>'; return; }
+  if (!d || aberto !== usuario) return;
+  const por = grupos(d), perfis = (d.perfis || []);
+  const nomes = perfis.map(p => p.n);
+  const chavesExtras = Object.keys(por).filter(k => !nomes.some(n => n.toLowerCase() === k));
+  const blocos = [...perfis.map(p => ({ n: p.n, a: p.a, h: por[p.n.toLowerCase()] })), ...chavesExtras.map(k => ({ n: k || 'Sem perfil (antes dos perfis)', a: null, h: por[k] }))];
+  const servidor = (d.servidor || '').replace(/^https?:\/\//, '');
+  g.innerHTML = `<div class="gaveta-topo"><span class="inicial">${inicial(d)}</span><div><h2>${esc(d.nome) || esc(d.usuario)}</h2>${d.ativo ? '<span class="pilula on">Ativo</span>' : '<span class="pilula off">Bloqueado</span>'}</div>
+      <button class="fecha" data-fecha aria-label="Fechar">×</button></div>
+    <div class="gaveta-corpo">
+      <div class="acoes-cliente">
+        <button class="bt cor" data-acao="mensagem">Copiar mensagem de acesso</button>
+        <button class="bt leve" data-acao="codigo">Copiar código</button>
+        <button class="bt leve" data-acao="novo">Gerar código novo</button>
+        <button class="bt ${d.ativo ? 'perigo' : 'leve'}" data-acao="liga">${d.ativo ? 'Bloquear acesso' : 'Liberar acesso'}</button>
+      </div>
+      <div class="secao"><h3>Nome do cliente</h3><form class="linha-edita" id="f-nome"><input class="campo" id="novo-nome" value="${esc(d.nome)}" placeholder="Sem nome" autocomplete="off"><button class="bt leve">Salvar</button></form></div>
+      <dl class="ficha">
+        <div><dt>Código de acesso</dt><dd><code>${esc(d.codigo)}</code></dd></div>
+        <div><dt>Usuário da lista</dt><dd>${esc(d.usuario)}</dd></div>
+        <div><dt>Cliente desde</dt><dd>${data(d.criado)}</dd></div>
+        <div><dt>Último uso</dt><dd>${d.usado ? data(d.usado) + ' <small>(' + haQuanto(d.usado) + ')</small>' : 'nunca'}</dd></div>
+        <div><dt>Servidor</dt><dd>${esc(servidor) || '—'}</dd></div>
+        <div><dt>Perfis</dt><dd>${perfis.length || '—'}</dd></div>
+        <div class="largo"><dt>Link M3U</dt><dd><span id="m3u">•••••••• (escondido)</span> <button class="bt leve" data-acao="m3u" style="min-height:2rem;margin-left:.4rem">Mostrar</button> <button class="bt leve" data-acao="copia-m3u" style="min-height:2rem">Copiar</button></dd></div>
+      </dl>
+      <div class="secao"><h3>Perfis e o que cada um assiste</h3>${blocos.length ? blocos.map((b, i) => {
+        const h = b.h || { v: [], f: [], c: [] };
+        return `<div class="perfil" data-perfil="${i}" style="margin-bottom:.7rem"><div class="perfil-cab">${b.a != null ? `<img src="avatares/${+b.a}.png" alt="">` : ''}<b>${esc(b.n)}</b>
+          <small>${h.v.length} assistidos · ${h.f.length} favoritos · ${h.c.length} canais</small></div>
+          <div class="abas-perfil">${Object.keys(TIPOS).map((t, k) => `<button data-aba="${t}" aria-pressed="${!k}">${TIPOS[t]} (${h[t].length})</button>`).join('')}</div>
+          ${Object.keys(TIPOS).map((t, k) => `<div class="itens" data-lista="${t}" ${k ? 'hidden' : ''}>${h[t].length ? h[t].map(x => linhaItem(x, t)).join('') : '<p class="nada">Nada por aqui ainda.</p>'}</div>`).join('')}</div>`;
+      }).join('') : '<p class="nada">Este cliente ainda não criou perfis nem assistiu nada pelo app ou pelo site.</p>'}</div>
+      <div class="secao"><h3>Remover cliente</h3><p class="nada" style="margin-bottom:.6rem">Tira o cliente do painel e o código para de funcionar. Os perfis e o histórico continuam guardados, caso você libere de novo.</p>
+        <button class="bt perigo" data-acao="apaga">Remover este cliente</button></div>
+    </div>`;
+  g.onclick = async e => {
+    const aba = e.target.closest('[data-aba]');
+    if (aba) { const p = aba.closest('.perfil'); p.querySelectorAll('[data-aba]').forEach(b => b.setAttribute('aria-pressed', b === aba)); p.querySelectorAll('[data-lista]').forEach(l => { l.hidden = l.dataset.lista !== aba.dataset.aba; }); return; }
+    if (e.target.closest('[data-fecha]')) return fecha();
+    const b = e.target.closest('[data-acao]');
+    if (!b) return;
+    const a = b.dataset.acao;
+    if (a === 'mensagem') copia(mensagem(d.codigo), 'Mensagem copiada');
+    else if (a === 'codigo') copia(d.codigo, 'Código copiado');
+    else if (a === 'm3u') { $('#m3u').textContent = d.lista || '—'; b.hidden = true; }
+    else if (a === 'copia-m3u') copia(d.lista || '', 'Link copiado');
+    else if (a === 'novo') {
+      if (!confirm('Gerar um código novo? O código atual para de funcionar.')) return;
+      const c = await banco('admin_novo_codigo', { p_segredo: segredo, p_usuario: d.usuario }).catch(() => null);
+      if (c) { avisa('Código novo: ' + c); await mostra(); detalhe(d.usuario); } else avisa('Não consegui gerar. Tente de novo.');
+    } else if (a === 'liga') {
+      b.disabled = true;
+      await banco('admin_liga', { p_segredo: segredo, p_usuario: d.usuario, p_ativo: !d.ativo }).catch(() => {});
+      avisa(d.ativo ? 'Acesso bloqueado' : 'Acesso liberado'); await mostra(); detalhe(d.usuario);
+    } else if (a === 'apaga') {
+      if (!confirm(`Remover ${d.nome || d.usuario}? O código dele para de funcionar.`)) return;
+      const ok = await banco('admin_apaga', { p_segredo: segredo, p_usuario: d.usuario }).catch(() => false);
+      if (ok) { avisa('Cliente removido'); fecha(); mostra(); } else avisa('Não consegui remover. Tente de novo.');
+    }
+  };
+  $('#f-nome').onsubmit = async e => {
+    e.preventDefault();
+    const ok = await banco('admin_edita', { p_segredo: segredo, p_usuario: d.usuario, p_nome: $('#novo-nome').value }).catch(() => false);
+    if (ok) { avisa('Nome salvo'); await mostra(); detalhe(d.usuario); } else avisa('Não consegui salvar.');
+  };
+}
+function fecha() { aberto = null; $('#gaveta').hidden = true; $('#veu').hidden = true; }
+$('#veu').onclick = fecha;
+addEventListener('keydown', e => { if (e.key === 'Escape' && aberto) fecha(); });
+
 $('#f-porta').onsubmit = async e => {
   e.preventDefault();
-  $('#f-porta .erro').hidden = true;
-  try { if (!(await abre($('#segredo').value))) $('#f-porta .erro').hidden = false; }
-  catch (x) { $('#f-porta .erro').hidden = false; $('#f-porta .erro').textContent = 'Sem conexão. Tente de novo.'; }
+  const er = $('#f-porta .erro'); er.hidden = true; er.textContent = 'Senha errada.';
+  try { if (!(await abre($('#segredo').value))) er.hidden = false; }
+  catch (x) { er.hidden = false; er.textContent = 'Sem conexão. Tente de novo.'; }
 };
 $('#f-ativa').onsubmit = async e => {
   e.preventDefault();
   const err = $('#erro-ativa'), ok = $('#resultado');
   err.hidden = true; ok.hidden = true;
-  const lista = $('#lista').value.trim();
+  const lista = $('#lista').value.trim(), nome = $('#nome').value.trim();
   if (!/^https?:\/\//i.test(lista)) { err.hidden = false; err.textContent = 'Cole o link M3U completo, começando com http.'; return; }
   try {
-    const r = await banco('admin_ativa', { p_segredo: segredo, p_lista: lista, p_nome: $('#nome').value.trim() });
+    const r = await banco('admin_ativa', { p_segredo: segredo, p_lista: lista, p_nome: nome });
     if (r.erro) { err.hidden = false; err.textContent = r.erro === 'lista' ? 'Não achei usuário e senha nesse link. Ele precisa ter username= e password=.' : 'A senha do painel mudou. Recarregue a página.'; return; }
     ok.hidden = false;
-    ok.innerHTML = `Acesso liberado para <strong>${esc($('#nome').value.trim() || r.usuario)}</strong>. Mande para o cliente:<b>${esc(r.codigo)}</b>
-      Site: <a href="${esc(site)}" target="_blank">${esc(site)}</a><br><button class="bt" id="copia" type="button">Copiar mensagem</button>`;
-    const msg = `Seu acesso ao Europlay no computador está liberado!\nEntre em ${site}\nCódigo de acesso: ${r.codigo}`;
-    $('#copia').onclick = () => navigator.clipboard ? navigator.clipboard.writeText(msg).then(() => { $('#copia').textContent = 'Copiado!'; }) : prompt('Copie a mensagem:', msg);
+    ok.innerHTML = `<span>Acesso liberado para <strong>${esc(nome || r.usuario)}</strong>. Código:</span><span class="codigo-grande">${esc(r.codigo)}</span>
+      <span>Site: <a href="${esc(site)}" target="_blank" rel="noopener">${esc(site)}</a></span><button class="bt cor" id="copia" type="button">Copiar mensagem para o cliente</button>`;
+    $('#copia').onclick = () => copia(mensagem(r.codigo), 'Mensagem copiada');
     $('#lista').value = ''; $('#nome').value = '';
     mostra();
   } catch (x) { err.hidden = false; err.textContent = 'Sem conexão. Tente de novo.'; }
 };
-$('#clientes').onclick = async e => {
-  const b = e.target.closest('[data-liga]');
-  if (!b) return;
-  b.disabled = true;
-  await banco('admin_liga', { p_segredo: segredo, p_usuario: b.dataset.liga, p_ativo: b.dataset.v === 'true' }).catch(() => {});
-  mostra();
-};
+$('#clientes').onclick = e => { const b = e.target.closest('[data-abre]'); if (b) detalhe(b.dataset.abre); };
+$('#filtros').onclick = e => { const b = e.target.closest('[data-filtro]'); if (!b) return; filtro = b.dataset.filtro; numeros(); desenha(); };
 $('#busca').oninput = desenha;
+$('#ordem').onchange = desenha;
+$('#atualiza').onclick = () => mostra().then(() => avisa('Atualizado'), () => avisa('Sem conexão'));
+$('#sai').onclick = () => { sessionStorage.removeItem('ep_painel'); location.reload(); };
+setInterval(() => { if (!$('#dentro').hidden && !document.hidden && !aberto) mostra().catch(() => {}); }, 60000);
 if (segredo) abre(segredo).catch(() => {});
 })();
 </script>
