@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<script>if(location.protocol==='https:'&&!/github\.io$/.test(location.hostname))location.replace('http:'+location.href.slice(6))</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a0c12">
+<title>Europlay</title>
+<link rel="icon" href="img/logo.png">
+<link rel="preload" href="fontes/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="web.css">
+</head>
+<body>
+<div id="tinta" aria-hidden="true"></div>
+<header class="topo" data-zona>
+  <button class="eu" data-perfis><img src="img/avatar.png" alt=""><svg class="cheio" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9h12l-6 7z"/></svg></button>
+  <nav class="menu" aria-label="Principal">
+    <a href="#/buscar" aria-label="Buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.500 15.500 21 21"/></svg></a>
+    <a href="#/">Início</a>
+    <a href="#/series">Séries</a>
+    <a href="#/filmes">Filmes</a>
+    <a href="#/adulto" hidden>Adulto</a>
+    <a href="#/aovivo">Canais ao vivo</a>
+    <a href="#/lista">Minha lista</a>
+    <a href="#/ajustes">Ajustes</a>
+  </nav>
+  <img class="logo" src="img/logo.png" alt="Europlay">
+  <strong class="onde" aria-hidden="true"></strong>
+</header>
+<nav class="baixo" aria-label="Atalhos">
+  <a href="#/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.500 12 4l8 6.500V19a1 1 0 0 1-1 1h-4.500v-5.500h-5V20H5a1 1 0 0 1-1-1z"/></svg><span>Início</span></a>
+  <a href="#/buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.500 15.500 21 21"/></svg><span>Buscar</span></a>
+  <a href="#/lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3.500L7 20z"/></svg><span>Minha lista</span></a>
+  <a href="#/ajustes"><img src="img/avatar.png" alt=""><span>Meu Europlay</span></a>
+</nav>
+<div id="tela"></div>
+<div class="aviso" id="aviso" role="status" hidden></div>
+<script src="web.js"></script>
+</body>
+</html>

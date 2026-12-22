@@ -1,0 +1,1124 @@
+/* Europlay: início, séries, filmes, canais ao vivo, busca, página do título, minha lista e ajustes.
+   Os títulos vêm do banco do app (dados.js); o vídeo abre no player do Android.
+   Feito para o controle remoto: o foco fica parado à esquerda e a fileira anda. No toque, tudo rola normalmente. */
+(() => {
+'use strict';
+
+history.scrollRestoration = 'manual';
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const tela = $('#tela'), corpo = document.body;
+const conta = JSON.parse(Aparelho.conta());
+let T = [], porId = {}, porNome = {}, grupos = { canal: new Map(), filme: new Map(), serie: new Map() };
+let falhou = false, adulto = false;   // adulto: aba Adulto liberada com a senha em Ajustes (fica guardado no perfil)
+/** Nas listas, buscas e fileiras o conteúdo adulto nunca entra: ele fica só na aba Adulto. */
+const limpo = t => !t.adulto;
+/** Abrir um título ou grupo adulto direto só vale com a aba liberada. */
+const aparece = t => !t.adulto || adulto;
+const doTipo = q => [...grupos[q]].filter(([, l]) => limpo(l[0]));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const deitado = () => innerWidth >= 700 && innerWidth > innerHeight;
+
+/** Setas do controle (ou teclado) ou dedo: muda o que cresce, o que rola e onde fica o foco. */
+let teclas = false;
+function modo(v) {
+  if (teclas === v) return;
+  teclas = v;
+  corpo.classList.toggle('teclas', v);
+  if (!v) apaga();
+}
+
+// ------------------------------------------------------------------ o que é de cada pessoa
+/** Favoritos e onde parou ficam no banco do app. Aqui só ficam a ordem em que foram mexidos, o "Gostei" e os ajustes. */
+const guardado = {
+  chave: k => 'ep_' + (conta.idPerfil || '') + '_' + k,
+  le(k) { try { return JSON.parse(localStorage.getItem(this.chave(k))) || {}; } catch (e) { return {}; } },
+  grava(k, v) { try { localStorage.setItem(this.chave(k), JSON.stringify(v)); } catch (e) { /* sem espaço: segue sem guardar */ } },
+  agora(k, id) { const o = this.le(k); o[id] = Date.now(); this.grava(k, o); },
+};
+let lista = {}, visto = {}, canais = {}, canaisFav = {};
+function usaMarcas(j) {
+  const quando = guardado.le('ordem'), acha = (q, nome) => { const t = porNome[q] && porNome[q].get(nome); return t && t.id; };
+  lista = {}; visto = {}; canais = {}; canaisFav = {};
+  const poe = (onde, id, v) => { if (id) onde[id] = v; };
+  for (const [q, l] of [['filme', j.filmeFav], ['serie', j.serieFav]]) for (const n of l) { const id = acha(q, n); poe(lista, id, { em: quando['l' + id] || 0 }); }
+  for (const n of j.canalFav) poe(canaisFav, acha('canal', n), { em: 0 });
+  for (const [n, em] of j.canalVisto) poe(canais, acha('canal', n), { em });
+  for (const [n, seg, pro] of j.filmeVisto) { const id = acha('filme', n); poe(visto, id, { seg, pro, em: quando['v' + id] || 0 }); }
+  for (const [n, s, e] of j.serieVista) { const id = acha('serie', n); poe(visto, id, { s, e, em: quando['v' + id] || 0 }); }
+}
+const recentes = o => Object.keys(o).sort((a, b) => o[b].em - o[a].em).map(id => porId[id]).filter(limpo);
+
+// ------------------------------------------------------------------ peças
+const linha = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const ic = {
+  play: '<svg class="cheio" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.500v17L20.500 12z"/></svg>',
+  mais: linha('M12 4v16M4 12h16'),
+  espaco: linha('M4 10v4h16v-4'),
+  apaga: linha('M9 5h11v14H9l-6-7zM12 9l5 6M17 9l-5 6'),
+  feito: linha('m4 12.500 5.500 5.500L20 6.500'),
+  volta: linha('M20 12H5m6-7-7 7 7 7'),
+  gosto: linha('M7 10.500 11 3c1.800 0 2.800 1.400 2.400 3.200L12.800 9.500H20L18 20H7zM7 10.500H3.500V20H7'),
+  amei: linha('M12 20 4 12.200C1.500 9.500 3.300 5 7 5c2.200 0 3.800 1.200 5 3 1.200-1.800 2.800-3 5-3 3.700 0 5.500 4.500 3 7.200z'),
+  manda: linha('M21 3 10 14M21 3l-7 18-4-7-7-4z'),
+  filme: linha('M3 5h18v14H3zM10 9v6l5-3z'),
+  info: linha('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7v.500'),
+  inicio: linha('M5 5v5h5M5.500 10A7.500 7.500 0 1 1 4.500 13.500'),
+  episodios: linha('M3 9h14v11H3zM6 5h15v11'),
+  parecidos: linha('M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'),
+  fala: linha('M3 5h18v12h-9l-5 4v-4H3zM7 10h4M14 10h3M7 13h7'),
+  tira: linha('m5 5 14 14M19 5 5 19'),
+  estrela: '<svg class="cheio estrela" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3 7 7 .600-5.300 4.700L18.300 22 12 17.700 5.700 22l1.600-7.700L2 9.600 9 9z"/></svg>',
+};
+/** Letras da maior palavra: o CSS usa para o título nunca quebrar no meio nem vazar. */
+const maior = s => `style="--n:${Math.max(6, Math.ceil(s.length / 3.5), ...s.split(/[\s-]+/).map(p => p.length))}"`;
+const minutos = s => s < 3600 ? Math.max(1, Math.round(s / 60)) + 'min' : Math.floor(s / 3600) + 'h' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + 'min';
+const quantos = (n, um, varios) => n.toLocaleString('pt-BR') + ' ' + (n === 1 ? um : varios);
+const temporadas = d => new Set(d.episodios.map(e => e.temp).filter(Boolean)).size;
+const genero = t => t.det && t.det.genero ? t.det.genero.split(/\s*[,/|]\s*/).slice(0, 2).join(' e ') : t.grupo;
+/** "Filme • Animação • 2010 • 1h42min" e a classificação do jeito que o servidor manda. */
+function dados(t, comTipo) {
+  const d = t.det || {};
+  const l = [comTipo && (t.tipo === 'serie' ? 'Série' : 'Filme'), !comTipo && t.ano, genero(t), comTipo && t.ano,
+    d.episodios && d.episodios.length ? quantos(temporadas(d) || 1, 'temporada', 'temporadas') : d.dur ? minutos(d.dur) : ''].filter(Boolean);
+  const idade = /^\d{1,2}$/.test(d.idade || '') && +d.idade ? +d.idade : /^(L|livre)$/i.test(d.idade || '') ? 'L' : '';
+  return l.map(esc).join(' <i>•</i> ') + (idade ? ` <i>•</i> <span class="idade a${idade}">${idade}</span>` : '');
+}
+const selos = t => { const d = t.det || {}; return [d.alt >= 2000 ? '4K' : d.alt >= 700 ? 'HD' : '', d.canais >= 6 ? '5.1' : ''].filter(Boolean).map(s => `<span class="tec">${s}</span>`).join(''); };
+/** Imagem larga do servidor. Sem ela, o cartaz em pé vai inteiro, sobre ele mesmo desfocado. */
+const tam = Dados.tam;
+/** w: largura da imagem larga (1280 no banner e na página do título, 780 nos cartões). O fundo desfocado vem de uma bem pequena. */
+const foto = (t, extra = '', w = 1280) => t.det && t.det.fundo ? `<img class="larga" data-de="${t.id}" src="${esc(tam(t.det.fundo, w))}" alt="" decoding="async" ${extra}>`
+  : t.img ? `<img class="fundo" src="${esc(tam(t.img, 92))}" alt="" decoding="async" ${extra}><img class="em-pe" src="${esc(tam(t.img, w > 780 ? 500 : 342))}" alt="" decoding="async" ${extra}>` : '';
+const cartaz = t => t.tipo === 'canal' ? canal(t) : `<a class="cartaz da-lista ${t.img ? '' : 'sem-foto'}" href="#/titulo/${t.id}" aria-label="${esc(t.titulo)}">
+  ${t.img ? `<img src="${esc(tam(t.img, 342))}" alt="" loading="lazy" decoding="async">` : ''}<b class="forte" ${maior(t.titulo)}>${esc(t.titulo)}</b></a>`;
+const canal = t => `<a class="canal ${t.img ? '' : 'sem-foto'}" href="#/aovivo" data-toca="${t.id}"><span class="quadro">${t.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : ''}<b class="forte" ${maior(t.titulo)}>${esc(t.titulo)}</b>${canaisFav[t.id] ? ic.estrela : ''}</span><span class="nome">${esc(t.titulo)}</span></a>`;
+
+const sigla = e => `T${e.temp} E${e.num}`;
+/** Episódio em que a pessoa parou: o certo, se os episódios já chegaram, ou só a posição dele. */
+const paradaEm = t => {
+  const v = visto[t.id], l = t.det && t.det.episodios;
+  return v && l && l.find(e => e.s === v.s && e.e === v.e);
+};
+const siglaDaParada = t => { const e = paradaEm(t), v = visto[t.id]; return e ? sigla(e) : `T${v.s + 1} E${v.e + 1}`; };
+const andamento = t => { const v = visto[t.id]; if (!v) return 0; const e = t.tipo === 'serie' ? paradaEm(t) : v; return Math.min(100, e && e.pro || 0); };
+/** "29min restantes": pela duração, ou pela conta entre onde parou e a porcentagem. */
+function resta(t) {
+  const v = visto[t.id], e = t.tipo === 'serie' ? paradaEm(t) : null;
+  const seg = t.tipo === 'serie' ? e && e.pos : v.seg, pro = andamento(t), dur = e ? e.dur : t.det && t.det.dur;
+  const s = !seg ? 0 : dur > seg ? dur - seg : pro ? seg * (100 - pro) / pro : 0;
+  if (!s) return '';
+  const m = minutos(s);
+  return m + (m === '1min' ? ' restante' : ' restantes');
+}
+const barrinha = p => p ? `<span class="progresso"><i style="width:${p}%"></i></span>` : '';
+
+/** Item de fileira: cartaz em pé que vira cartão largo quando recebe o foco do controle. */
+const item = (t, segue) => `<a class="item ${t.img ? '' : 'sem-foto'}" data-id="${t.id}" href="#/titulo/${t.id}" ${segue ? `data-toca="${t.id}"` : ''} aria-label="${segue ? 'Continuar ' : ''}${esc(t.titulo)}"><span class="quadro">
+  ${t.img ? `<img class="pe" src="${esc(tam(t.img, 342))}" alt="" loading="lazy" decoding="async">` : ''}<span class="cena"></span><b class="forte" ${maior(t.titulo)}>${esc(t.titulo)}</b>${segue ? barrinha(andamento(t)) : ''}</span>${segue ? `<small>${esc(segue)}</small>` : ''}</a>`;
+const verTudo = href => `<a class="item tudo" href="${href}"><span class="quadro"><strong>Ver tudo</strong></span></a>`;
+const fileira = (nome, itens, tudo) => itens.length ? `<section class="fileira" data-zona data-f="${esc(nome)}"><h2>${esc(nome)}</h2><div class="trilho">${itens.join('')}${tudo ? verTudo(tudo) : ''}</div><div class="info"></div></section>` : '';
+
+/** Põe os itens aos poucos, conforme a tela rola: listas têm milhares. Na volta, põe de uma vez o que já estava à mostra. */
+let olho;
+const mostrados = {};
+function aosPoucos(alvo, itens, desenha, passo) {
+  if (olho) olho.disconnect();
+  const chave = atual;
+  let n = 0;
+  const mais = ate => { alvo.insertAdjacentHTML('beforeend', itens.slice(n, ate).map(desenha).join('')); n = Math.min(ate, itens.length); mostrados[chave] = n; };
+  mais(Math.max(passo, volteiAgora && mostrados[chave] || 0));
+  if (n >= itens.length) return;
+  const fim = document.createElement('div');
+  alvo.after(fim);
+  olho = new IntersectionObserver(e => {
+    if (!e[0].isIntersecting) return;
+    mais(n + passo);
+    olho.unobserve(fim);
+    if (n < itens.length) olho.observe(fim); else fim.remove();
+  }, { rootMargin: '900px' });
+  olho.observe(fim);
+}
+
+let some;
+function aviso(texto, fica) {
+  const a = $('#aviso');
+  a.textContent = texto;
+  a.hidden = !texto;
+  clearTimeout(some);
+  if (!fica) some = setTimeout(() => { a.hidden = true; }, 2600);
+}
+
+// ------------------------------------------------------------------ lançamentos e em alta
+/** Sai do que o servidor informa: quando o título entrou na lista, o ano e a nota. Ele não informa quantas pessoas viram. */
+const achadas = {};
+function escolhas(tipos) {
+  const chave = tipos.join();
+  if (achadas[chave]) return achadas[chave];
+  const ano = new Date().getFullYear(), l = T.filter(t => t.img && !t.adulto && tipos.includes(t.tipo));
+  const datas = Float64Array.from(l, t => t.quando).sort(), corte = datas[Math.max(0, datas.length - 500)] || 0;
+  let novos = corte ? l.filter(t => t.quando >= corte).sort((a, b) => b.quando - a.quando).slice(0, 500)
+    : l.filter(t => t.nome.includes(ano) || t.nome.includes(ano - 1)).slice(0, 500);
+  const ja = new Set();   // a mesma obra costuma vir dublada, legendada e em 4K
+  novos = novos.filter(t => { const n = Dados.simples(t.titulo).replace(/\b(4k|hd|fhd|uhd|dublado|legendado)\b/g, '').trim(); return !ja.has(n) && ja.add(n); });
+  const lanc = novos.filter(t => +t.ano >= ano - 1), semAno = novos.filter(t => !t.ano);
+  const lancamentos = (lanc.length >= 6 ? lanc : lanc.concat(semAno)).slice(0, 24);
+  const alta = novos.filter(t => t.nota >= 6 && t.nota < 9.7).sort((a, b) => b.nota - a.nota).slice(0, 24);
+  return achadas[chave] = { novos: novos.slice(0, 24), lancamentos, alta };
+}
+
+// ------------------------------------------------------------------ início, séries e filmes
+let gira, mexeu = 0;
+const PAGINAS = { '': ['filme', 'serie'], filmes: ['filme'], series: ['serie'] };
+
+function semTitulos() {
+  if (falhou || !T.length) return `<main class="pagina lista"><div class="vazio"><h2>${falhou ? 'Não consegui abrir sua lista' : 'Sua lista está vazia'}</h2>
+    <p>Atualize para buscar os canais, filmes e séries de novo.</p>
+    <div class="acoes"><button class="bt cor" data-abre="recarrega">Atualizar lista</button><button class="bt" data-abre="troca">Trocar de lista</button></div></div></main>`;
+  return `<main class="pagina lista"><div class="vazio"><h2>Sua lista só tem canais</h2><p>Não encontrei filmes nem séries nela.</p><a class="bt cor" href="#/aovivo">Ver os canais</a></div></main>`;
+}
+
+/** Achados uma vez só: a procura passa por todos os filmes da lista. */
+let jaClassicos = null;
+const classicosDaLista = () => jaClassicos || (jaClassicos = Dados.classicos(T.filter(t => t.tipo === 'filme' && limpo(t))));
+
+function inicio(pagina) {
+  const tipos = PAGINAS[pagina];
+  document.title = pagina === 'filmes' ? 'Filmes | Europlay' : pagina === 'series' ? 'Séries | Europlay' : 'Europlay';
+  const todas = tipos.flatMap(q => [...grupos[q]].map(([nome, l], i) => ({ q, nome, l, i }))).filter(g => limpo(g.l[0]));
+  if (!todas.length) {
+    tela.innerHTML = pagina && T.length ? `<main class="pagina lista"><div class="vazio"><h2>Nada por aqui</h2><p>Sua lista não tem ${pagina === 'filmes' ? 'filmes' : 'séries'}.</p></div></main>` : semTitulos();
+    return;
+  }
+  const { novos, lancamentos, alta } = escolhas(tipos), vale = t => tipos.includes(t.tipo);
+  // Banners: um lançamento, um em alta, e assim por diante, sem repetir.
+  const banners = [];
+  for (let i = 0; i < 8 && banners.length < 7; i++) for (const t of [lancamentos[i], alta[i]]) if (t && !banners.includes(t) && banners.length < 7) banners.push(t);
+  if (!banners.length) banners.push(...novos.slice(0, 5));
+  if (!banners.length) banners.push(...todas.map(g => g.l.find(t => t.img)).filter(Boolean).slice(0, 5));
+  if (!banners.length) banners.push(todas[0].l[0]);
+  const outros = novos.filter(t => !lancamentos.includes(t));
+
+  tela.innerHTML = `<main class="pagina casa">
+    <section class="banner" data-zona aria-label="Lançamentos e em alta"><div class="cenas"></div>
+      <div class="texto"><h1 class="forte"></h1><p class="dados"></p>
+        <div class="abre"><p class="sinopse"></p><div class="acoes"><a class="bt" data-assiste>${ic.play}<span></span></a><a class="bt" data-info>Mais informações</a><button class="bt" data-lista=""><span class="falta">${ic.mais}</span><span class="tem">${ic.feito}</span><span>Minha lista</span></button></div></div></div>
+      <div class="etiquetas"></div></section>
+    <div id="fixas">
+    ${fileira('Continuar assistindo', recentes(visto).filter(vale).slice(0, 20).map(t => item(t, t.tipo === 'serie' ? siglaDaParada(t) : resta(t) || 'Continuar')))}
+    ${tipos.includes('filme') ? fileira('Clássicos', classicosDaLista().filter(vale).map(t => item(t))) : ''}
+    ${fileira('Lançamentos', lancamentos.map(t => item(t)))}
+    ${fileira('Em alta', alta.map(t => item(t)))}
+    ${fileira('Minha lista', recentes(lista).filter(vale).slice(0, 30).map(t => item(t)), '#/lista')}
+    ${outros.length > 5 ? fileira('Adicionados há pouco', outros.map(t => item(t))) : ''}</div>
+    <div id="fileiras"></div>
+  </main>`;
+  aosPoucos($('#fileiras'), todas, g => fileira(g.nome, g.l.slice(0, 18).map(t => item(t)), g.l.length > 18 && `#/grupo/${g.q}/${g.i}`), 6);
+  poeBanners(banners, new Set(lancamentos), new Set(alta));
+}
+
+let trocaBanner = null;
+const vitrine = [];
+function poeBanners(l, lanc, alta) {
+  const area = $('.banner'), cenas = $('.cenas', area), h1 = $('h1', area), assiste = $('[data-assiste]', area);
+  let vez = -1, desde = 0;
+  const cena = t => {
+    const d = document.createElement('div');
+    d.className = 'cena';
+    d.dataset.cena = t.id;
+    d.innerHTML = !deitado() && t.img ? `<img class="pe-cheio" src="${esc(tam(t.img, 780))}" alt="">` : foto(t);
+    cenas.append(d);
+    // Só aparece com a figura pronta; a de antes sai depois.
+    const img = $('.larga,.em-pe,.pe-cheio', d), entra = () => { d.classList.add('vez'); $$('.cena', cenas).forEach(o => { if (o !== d) { o.classList.remove('vez'); setTimeout(() => o.remove(), 700); } }); pinta(t); };
+    if (!img || img.complete) requestAnimationFrame(entra); else { img.onload = entra; setTimeout(entra, 1500); }
+  };
+  const escreve = t => {
+    const d = t.det || {};
+    h1.textContent = t.titulo; h1.style.setProperty('--n', maior(t.titulo).match(/\d+/)[0]);
+    $('.dados', area).innerHTML = dados(t, true);
+    $('.sinopse', area).textContent = d.sinopse || '';
+    assiste.href = '#/titulo/' + t.id; assiste.dataset.toca = t.id;
+    $('span', assiste).textContent = visto[t.id] ? 'Continuar' : 'Assistir';
+    $('[data-info]', area).href = '#/titulo/' + t.id;
+    const ml = $('[data-lista]', area);
+    ml.dataset.lista = t.id; ml.setAttribute('aria-pressed', !!lista[t.id]);
+    $('.etiquetas', area).innerHTML = [lanc.has(t) ? 'Lançamento' : alta.has(t) ? 'Em alta' : 'Destaque da sua lista', t.nota ? 'Nota ' + t.nota.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '']
+      .filter(Boolean).map((x, i) => `<span class="${i ? '' : 'cor'}">${x}</span>`).join('');
+  };
+  const pede = t => t.det ? Promise.resolve(t.det) : Dados.detalhe(t);
+  const mostra = n => {
+    vez = (n + l.length) % l.length;
+    desde = Date.now();
+    const t = l[vez], tinha = !!t.det;
+    escreve(t);
+    const pe = !deitado() && t.img;   // no celular em pé o cartaz já basta, sem esperar a figura larga
+    if (tinha || pe) cena(t);
+    // A sinopse e a figura larga só são pedidas para o banner que está à mostra e o que vem em seguida.
+    pede(t).then(d => {
+      if (!area.isConnected || l[vez] !== t) return;
+      if (!tinha) { escreve(t); if (!pe) cena(t); }
+      if (d && d.fundo && !vitrine.some(v => v.f === d.fundo)) {
+        vitrine.unshift({ t: t.titulo, f: d.fundo, c: t.img || '', g: [t.tipo === 'serie' ? 'Série' : 'Filme', genero(t), t.ano].filter(Boolean).join('  •  ') });
+        Aparelho.vitrine(JSON.stringify(vitrine.slice(0, 6)));
+      }
+      const outro = l[(vez + 1) % l.length];
+      if (outro !== t) setTimeout(() => { if (area.isConnected) pede(outro).then(x => { if (x && x.fundo) new Image().src = tam(x.fundo, 1280); }); }, 1500);
+    });
+  };
+  trocaBanner = passo => { if (l.length > 1) mostra(vez + passo); };
+  mostra(0);
+  let x0 = null;
+  area.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+  // No celular em pé o cartão inteiro abre o título, como os cartazes das fileiras.
+  area.addEventListener('click', e => { if (!deitado() && !e.target.closest('.acoes') && l[vez]) location.hash = '#/titulo/' + l[vez].id; });
+  area.addEventListener('touchend', e => { const d = e.changedTouches[0].clientX - x0; if (Math.abs(d) > 50) trocaBanner(d < 0 ? 1 : -1); }, { passive: true });
+  // Troca sozinho. Com o foco nos botões espera a pessoa ficar parada, para não trocar o título na hora de apertar.
+  if (l.length > 1) gira = setInterval(() => {
+    const agora = Date.now(), nosBotoes = area.contains(document.activeElement);
+    if (!document.hidden && scrollY < innerHeight / 3 && agora - desde > 8000 && (!nosBotoes || agora - mexeu > 8000)) mostra(vez + 1);
+  }, 1000);
+}
+
+/** Cor do fundo da página: a própria figura, bem pequena e desfocada, esticada. */
+function pinta(t) {
+  const onde = $('#tinta'), src = t.img || t.det && t.det.fundo;
+  if (!src) return;
+  const i = new Image();
+  i.alt = '';
+  i.onload = () => { onde.append(i); requestAnimationFrame(() => requestAnimationFrame(() => { i.className = 'vez'; })); $$('img', onde).forEach(o => { if (o !== i) { o.className = ''; setTimeout(() => o.remove(), 900); } }); };
+  i.src = tam(src, 92);
+}
+
+// ------------------------------------------------------------------ fileira com foco
+let pedido;
+function apaga() {
+  clearTimeout(pedido);
+  paraClipe();
+  $$('.viva').forEach(f => f.classList.remove('viva'));
+  $$('.item.larga').forEach(i => i.classList.remove('larga'));
+}
+/** O item cresce, a fileira anda até ele ficar à esquerda e a página sobe até a fileira ficar no alto. */
+function acende(i, jaLa) {
+  const f = i.closest('.fileira'), trilho = $('.trilho', f), antes = f.getBoundingClientRect().top;
+  apaga();
+  f.classList.add('viva');
+  i.classList.add('larga');
+  const n = [...trilho.children].indexOf(i), t = porId[i.dataset.id];
+  f.dataset.vez = n;
+  if (t) {
+    enche(i, f, t);
+    if (!t.det) pedido = setTimeout(() => Dados.detalhe(t).then(() => { if (i.classList.contains('larga')) enche(i, f, t); }), 380);
+  } else $('.info', f).innerHTML = '';
+  scrollBy(0, f.getBoundingClientRect().top - antes);   // a fileira de cima encolheu: compensa sem pulo
+  const jeito = jaLa ? 'auto' : 'smooth', vao = parseFloat(getComputedStyle(trilho).columnGap) || 0;
+  trilho.scrollTo({ left: n * ($('.quadro', i).offsetHeight * 2 / 3 + vao), behavior: jeito });
+  scrollTo({ top: f.getBoundingClientRect().top + scrollY - $('.topo').offsetHeight, behavior: jeito });
+  marcaClipe(i);
+}
+
+// ------------------------------------------------------------------ trechos no cartão em foco
+/** Parado um instante num cartão, trechos do filme (ou da série) tocam dentro dele, pulando de uma parte para outra.
+ *  O vídeo fica atrás da página: ela abre um buraco do tamanho do cartão, e o nome e a borda continuam por cima. */
+let relogioClipe, clipeItem = null;
+function marcaClipe(i) {
+  paraClipe();
+  const t = porId[i.dataset.id];
+  if (!t || t.tipo === 'canal' || !querPrevia() || !window.Aparelho || !Aparelho.clipe) return;
+  relogioClipe = setTimeout(async () => {
+    if (!i.classList.contains('larga') || document.hidden) return;
+    if (t.tipo === 'serie' && !t.det) { await Dados.detalhe(t); if (!i.classList.contains('larga') || clipeItem) return; }
+    const p = montaPedido(t);
+    if (!p || !i.isConnected) return;
+    const q = $('.quadro', i).getBoundingClientRect(), r = devicePixelRatio || 1;
+    if (q.bottom < 0 || q.top > innerHeight) return;
+    clipeItem = i;
+    furo(q);
+    corpo.classList.add('clipe');
+    Aparelho.clipe(JSON.stringify({ tipo: t.tipo, item: p.itens[p.i], x: Math.round(q.left * r), y: Math.round(q.top * r), w: Math.round(q.width * r), h: Math.round(q.height * r) }));
+  }, 1500);
+}
+function furo(q) {
+  let f = $('#furo');
+  if (!f) { f = document.createElement('div'); f.id = 'furo'; $('#tinta').before(f); }
+  Object.assign(f.style, { left: q.left + 'px', top: q.top + 'px', width: q.width + 'px', height: q.height + 'px' });
+  [['--fx', q.left], ['--fy', q.top], ['--fw', q.width], ['--fh', q.height]].forEach(([k, v]) => corpo.style.setProperty(k, v + 'px'));
+}
+function paraClipe() {
+  clearTimeout(relogioClipe);
+  if (!clipeItem) return;
+  clipeItem.classList.remove('rodando');
+  clipeItem = null;
+  corpo.classList.remove('clipe');
+  Aparelho.paraClipe();
+}
+addEventListener('scroll', () => { if (clipeItem) paraClipe(); }, { passive: true });
+function enche(i, f, t) {
+  const c = $('.cena', i), chave = t.det && t.det.fundo || t.img;
+  if (c.dataset.chave !== chave) { c.dataset.chave = chave; c.innerHTML = foto(t, '', 780); }
+  const d = t.det || {}, e = paradaEm(t), segue = 'toca' in i.dataset;
+  $('.info', f).innerHTML = segue && t.tipo === 'serie' ? `<p class="dados">${siglaDaParada(t)}${e ? ` <i>•</i> ${esc(e.nome)}` : ''}</p><p>${resta(t)}</p>`
+    : `<p class="dados">${dados(t, true)}</p><p>${esc(segue ? resta(t) : d.sinopse || '')}</p>`;
+}
+
+// ------------------------------------------------------------------ página do título
+const GOSTOS = [['nao', 'Não gostei'], ['sim', 'Gostei'], ['amei', 'Amei']];
+const gostoDe = id => { const g = guardado.le('gosto')[id]; return typeof g === 'number' ? 'sim' : g || ''; };
+const acao = (icone, nome, atributos, extra = '') => `<button class="acao" ${atributos}>${icone}<span>${nome}</span>${extra}</button>`;
+const rumo = (icone, nome, href) => `<a class="acao" href="${href}">${icone}<span>${nome}</span></a>`;
+let abertaTemp = {};
+
+function titulo(id, sub) {
+  const t = porId[id];
+  if (!t || t.tipo === 'canal' || !aparece(t)) return naoAchei();
+  document.title = t.titulo + ' | Europlay';
+  const d = t.det, serie = t.tipo === 'serie', aqui = '#/titulo/' + id;
+  const cabeca = `<h1 class="forte" ${maior(t.titulo)}>${esc(t.titulo)}</h1><p class="dados">${dados(t)} ${selos(t)}</p>`;
+  const partes = { episodios, parecidos, creditos, idioma };
+  if (partes[sub]) partes[sub](t, cabeca);
+  else {
+    const v = visto[id], ep = serie && d && d.episodios.length ? paradaEm(t) || d.episodios[0] : null, pro = andamento(t), na = !!lista[id], meu = gostoDe(id);
+    const trailer = d && (d.trailer.match(/(?:v=|be\/|embed\/|^)([\w-]{11})(?![\w-])/) || [])[1];
+    const texto = ep && v && ep.sinopse || d && d.sinopse;
+    tela.innerHTML = `<main class="titulo"><div class="palco">${foto(t)}</div><button class="voltar" data-voltar aria-label="Voltar">${ic.volta}</button><img class="marca" src="img/logo.png" alt="">
+      <div class="coluna">${cabeca}
+        ${t.nota >= 7 ? `<p class="nota"><b>${t.nota.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}</b> Bem avaliado</p>` : ''}
+        ${ep && v ? `<h2>${esc(ep.nome)}</h2>` : ''}${texto ? `<p class="resumo">${esc(texto)}</p>` : ''}
+        ${!serie && d && d.elenco ? `<p class="credito">Elenco: ${esc(d.elenco.split(/\s*,\s*/).slice(0, 3).join(', '))}</p>` : ''}${!serie && d && d.direcao ? `<p class="credito">Direção: ${esc(d.direcao)}</p>` : ''}
+        ${t.audio ? `<p class="credito">${esc(t.audio)}</p>` : ''}
+        ${t.erro ? `<p class="credito">O servidor não respondeu com os detalhes.</p>` : ''}
+        <div class="polegares" role="group" aria-label="O que você achou">${GOSTOS.map(([k, n]) => `<button data-gosto="${id}" data-k="${k}" aria-label="${n}" aria-pressed="${meu === k}" class="${k}">${k === 'amei' ? ic.amei : ic.gosto}</button>`).join('')}</div>
+        <div class="lista-acoes">
+          ${t.erro ? acao(ic.inicio, 'Tentar de novo', 'data-denovo') : ''}
+          <a class="acao principal" href="${aqui}" data-toca="${id}">${ic.play}<span>${!v ? 'Assistir' + (serie ? ' T1 E1' : '') : 'Continuar' + (serie ? ' ' + siglaDaParada(t) : '')}</span>${pro ? `<em class="mini"><i style="width:${pro}%"></i></em>` : ''}</a>
+          ${v ? `<a class="acao" href="${aqui}" data-toca="${id}" data-zero>${ic.inicio}<span>Assistir desde o início</span></a>` : ''}
+          ${serie ? rumo(ic.episodios, 'Mais episódios', aqui + '/episodios') : ''}
+          ${trailer ? acao(ic.filme, 'Trailer', `data-trailer="${trailer}"`) : ''}
+          ${rumo(ic.parecidos, serie ? 'Séries semelhantes' : 'Títulos semelhantes', aqui + '/parecidos')}
+          ${rumo(ic.fala, 'Idioma e legendas', aqui + '/idioma')}
+          ${v ? acao(ic.tira, 'Tirar de Continuar assistindo', `data-esquece="${id}"`) : ''}
+          ${acao(na ? ic.feito : ic.mais, na ? 'Na Minha lista' : 'Adicionar à Minha lista', `data-lista="${id}" aria-pressed="${na}"`)}
+          ${rumo(ic.info, 'Créditos e mais informações', aqui + '/creditos')}
+          ${conta.tv ? '' : acao(ic.manda, 'Compartilhar', `data-manda="${id}"`)}
+        </div></div></main>`;
+    if (d) marcaPrevia(t);
+  }
+  tela.onclick = e => {
+    const n = e.target.closest('[data-temp]'), i = e.target.closest('[data-idioma]'), p = e.target.closest('[data-parte]');
+    if (n) { abertaTemp[id] = +n.dataset.temp; refaz(); }
+    else if (i) { const o = guardado.le('idioma'); o[i.dataset.idioma] = i.dataset.v; guardado.grava('idioma', o); refaz(); }
+    else if (p) $('#p-' + p.dataset.parte).scrollIntoView({ block: 'start', behavior: 'smooth' });
+    else if (e.target.closest('[data-denovo]')) { t.erro = false; refaz(); }
+  };
+  if (!d && !t.erro) Dados.detalhe(t).then(r => { t.erro = !r; if (atual.startsWith(aqui)) refaz(); });
+}
+
+const folha = (classe, cabeca, esquerda, direita) => {
+  tela.innerHTML = `<main class="titulo folha ${classe}"><button class="voltar" data-voltar aria-label="Voltar">${ic.volta}</button><div class="coluna">${cabeca}${esquerda}</div><div class="lado">${direita}</div></main>`;
+};
+
+function episodios(t, cabeca) {
+  const d = t.det;
+  if (!d) return folha('', cabeca, '', t.erro ? '<div class="vazio"><p>O servidor não respondeu com os episódios.</p><button class="bt cor" data-denovo>Tentar de novo</button></div>' : '<p class="conta">Buscando os episódios…</p>');
+  const l = d.episodios, parada = paradaEm(t), temps = [...new Set(l.map(e => e.temp))];
+  if (!l.length) return folha('', cabeca, '', '<p class="conta">Esta série ainda não tem episódios na sua lista.</p>');
+  if (!temps.includes(abertaTemp[t.id])) abertaTemp[t.id] = (parada || l[0]).temp;
+  const qual = abertaTemp[t.id];
+  folha('', cabeca, `<div class="lista-acoes" role="group" aria-label="Temporadas">${temps.map(n => `<button class="acao" data-temp="${n}" aria-pressed="${n === qual}"><span>${n ? 'Temporada ' + n : 'Especiais'}</span><small>${quantos(l.filter(e => e.temp === n).length, 'episódio', 'episódios')}</small></button>`).join('')}</div>`,
+    l.map((e, i) => e.temp !== qual ? '' : `<a class="episodio ${e === parada ? 'parada' : ''}" href="#/titulo/${t.id}/episodios" data-toca="${t.id}" data-ep="${i}">
+      <span class="quadro">${e.img ? `<img src="${esc(tam(e.img, 342))}" alt="" loading="lazy" decoding="async">` : ''}${barrinha(Math.min(100, e.pro || 0))}</span>
+      <span><strong>${e.num}. ${esc(e.nome)}</strong><span class="miudo">${[e.dur && minutos(e.dur), e === parada && 'você parou aqui'].filter(Boolean).join(' • ')}</span>${e.sinopse ? `<span class="fala">${esc(e.sinopse)}</span>` : ''}</span></a>`).join(''));
+}
+
+function parecidos(t, cabeca) {
+  const l = (grupos[t.tipo].get(t.grupo) || []).filter(o => o !== t).slice(0, 40);
+  folha('', cabeca, `<p class="conta">Mais de ${esc(t.grupo)}</p>`, l.length ? `<div class="grade">${l.map(cartaz).join('')}</div>` : '<p class="conta">Nada parecido por enquanto.</p>');
+}
+
+function creditos(t, cabeca) {
+  const d = t.det || {}, emLinhas = s => s ? s.split(/\s*,\s*/) : [];
+  const l = [['Sinopse', d.sinopse ? [d.sinopse] : []], ['Direção', emLinhas(d.direcao)], ['Elenco', emLinhas(d.elenco)], ['Gêneros', emLinhas(d.genero)], ['Lançamento', d.data ? [d.data] : []],
+    ['Classificação etária', d.idade ? [/^\d+$/.test(d.idade) ? `Não recomendado para menores de ${d.idade} anos` : d.idade] : []], ['Na sua lista', [t.grupo, t.nome]]].filter(x => x[1].length);
+  folha('creditos', cabeca, `<div class="lista-acoes">${l.map(([n], i) => `<button class="acao" data-parte="${i}"><span>${n}</span></button>`).join('')}</div>`,
+    l.map(([n, x], i) => `<section id="p-${i}"><h2>${n}</h2>${x.map(y => `<p>${esc(y)}</p>`).join('')}</section>`).join(''));
+}
+
+const IDIOMAS = { audio: [['pt', 'Português, quando tiver'], ['original', 'Idioma original']], legenda: [['pt', 'Em português, quando tiver'], ['nao', 'Sem legendas']] };
+function idioma(t, cabeca) {
+  const o = guardado.le('idioma'), grupo = (k, n) => `<section><h2>${n}</h2>${IDIOMAS[k].map(([v, x]) => `<button class="acao" data-idioma="${k}" data-v="${v}" aria-pressed="${(o[k] || 'pt') === v}">${ic.feito}<span>${x}</span></button>`).join('')}</section>`;
+  folha('idioma', cabeca, '<p class="conta">Vale para tudo o que você assistir neste perfil. Durante o vídeo, dá para escolher entre os idiomas que ele traz.</p>', grupo('audio', 'Áudio') + grupo('legenda', 'Legendas'));
+}
+
+function naoAchei() {
+  tela.innerHTML = `<main class="pagina lista"><div class="vazio"><h2>Este título não está na sua lista</h2>
+    <p>Ele pode ter saído do ar.</p><a class="bt cor" href="#/">Voltar para o início</a></div></main>`;
+}
+
+// ------------------------------------------------------------------ prévia em vídeo atrás da página do título
+/** O próprio filme (ou o episódio da vez) começa a tocar atrás da página, de onde o "Assistir" começaria.
+ *  Ao apertar "Assistir", o aparelho passa esse mesmo vídeo para a tela cheia, sem recomeçar. */
+let relogioPrevia, previaChave = '', previaTitulo = null;
+const querPrevia = () => guardado.le('ajustes').previa !== 'nao';
+function marcaPrevia(t) {
+  if (!deitado() || !querPrevia()) return;
+  const aqui = atual;
+  if (previaChave === aqui) return;   // já está tocando (a página só foi redesenhada)
+  clearTimeout(relogioPrevia);
+  relogioPrevia = setTimeout(() => {
+    if (atual !== aqui || document.hidden) return;
+    const p = montaPedido(t);
+    if (!p) return;
+    previaChave = aqui;
+    previaTitulo = t;
+    Aparelho.previa(JSON.stringify({ tipo: t.tipo, item: p.itens[p.i], pos: p.pos || 0 }));
+  }, 700);
+}
+/** 30 s sem ninguém mexer, com o filme tocando atrás: a página some devagar e o mesmo vídeo segue no player, sem os controles. */
+let relogioCalma, engole = 0;
+function calma() {
+  clearTimeout(relogioCalma);
+  if (!corpo.classList.contains('previa')) return;
+  relogioCalma = setTimeout(() => {
+    corpo.classList.add('so-filme');
+    const t = previaTitulo, aqui = atual;
+    relogioCalma = setTimeout(() => { if (t && atual === aqui && corpo.classList.contains('so-filme')) toca(t, undefined, false, true); }, 2600);
+  }, +(sessionStorage.calma || 30000));
+}
+/** Qualquer toque ou tecla traz a página de volta. Diz se ela estava escondida. */
+function acorda() {
+  const tava = corpo.classList.contains('so-filme');
+  corpo.classList.remove('so-filme');
+  calma();
+  return tava;
+}
+addEventListener('keydown', e => {
+  if (acorda() && !['Escape', 'Backspace', 'GoBack', 'BrowserBack'].includes(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); }   // a tecla só mostra a página
+}, true);
+addEventListener('pointerdown', () => { if (acorda()) engole = Date.now(); }, true);
+addEventListener('click', e => { if (Date.now() - engole < 1500) { engole = 0; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+['wheel', 'mousemove'].forEach(t => addEventListener(t, () => { if (corpo.classList.contains('previa')) acorda(); }, { passive: true }));
+
+function paraPrevia() {
+  clearTimeout(relogioPrevia);
+  clearTimeout(relogioCalma);
+  corpo.classList.remove('so-filme');
+  if (previaChave) Aparelho.paraPrevia();
+  previaChave = '';
+  corpo.classList.remove('previa');
+}
+
+// ------------------------------------------------------------------ ao vivo, grupo e busca
+let grupoCanal = '', escolhendo = false;
+function aoVivo() {
+  document.title = 'Canais ao vivo | Europlay';
+  const canaisDe = new Map(doTipo('canal'));
+  if (!canaisDe.size) { tela.innerHTML = T.length ? '<main class="pagina lista"><h1 class="forte">Canais ao vivo</h1><div class="vazio"><p>Sua lista não tem canais ao vivo.</p></div></main>' : semTitulos(); return; }
+  const favoritos = Object.keys(canaisFav).map(id => porId[id]).filter(limpo), vistos = recentes(canais).slice(0, 30);
+  const todos = [...(favoritos.length ? [['Favoritos', favoritos]] : []), ...(vistos.length ? [['Vistos há pouco', vistos]] : []), ...canaisDe];
+  let g = todos.find(x => x[0] === grupoCanal);
+  if (!g) { g = todos[0]; grupoCanal = g[0]; }
+  tela.innerHTML = `<main class="pagina lista"><div class="cabeca"><h1 class="forte">Canais ao vivo</h1><button class="bt" data-abre="guia">Guia de programação</button><button class="bt" data-escolher aria-pressed="${escolhendo}">${escolhendo ? 'Pronto' : 'Marcar favoritos'}</button></div>
+    ${escolhendo ? '<p class="conta dica">Toque nos canais para marcar ou desmarcar.</p>' : ''}
+    <div class="categorias" role="group" aria-label="Grupos de canais">${todos.map(([n], i) => `<button data-grupo="${i}" aria-pressed="${n === grupoCanal}">${esc(n)}</button>`).join('')}</div>
+    <div class="grade canais"></div></main>`;
+  aosPoucos($('.grade'), g[1], canal, 60);
+  const escolhido = $('[data-grupo][aria-pressed=true]');
+  escolhido.parentNode.scrollLeft = escolhido.offsetLeft - innerWidth / 3;
+  tela.onclick = e => {
+    const b = e.target.closest('[data-grupo]');
+    if (b) grupoCanal = todos[b.dataset.grupo][0];
+    else if (e.target.closest('[data-escolher]')) escolhendo = !escolhendo;
+    else return;
+    volteiAgora = !b;
+    const y = b ? 0 : scrollY;
+    aoVivo();
+    scrollTo(0, y);
+    $(b ? '[data-grupo][aria-pressed=true]' : '[data-escolher]').focus({ preventScroll: true });
+  };
+}
+
+let grupoAdulto = '';
+/** Aba Adulto: os grupos adultos de canais, filmes e séries, só depois de liberada em Ajustes. */
+function paginaAdulto() {
+  document.title = 'Adulto | Europlay';
+  if (!adulto) { location.replace('#/ajustes'); return; }
+  const todos = ['canal', 'filme', 'serie'].flatMap(q => grupos[q] ? [...grupos[q]].filter(([, l]) => l[0].adulto)
+    .map(([n, l]) => [q === 'canal' ? n : n + (q === 'filme' ? ' · Filmes' : ' · Séries'), l, q]) : []);
+  if (!todos.length) { tela.innerHTML = '<main class="pagina lista"><h1 class="forte">Adulto</h1><div class="vazio"><p>Sua lista não tem conteúdo adulto.</p></div></main>'; return; }
+  let g = todos.find(x => x[0] === grupoAdulto);
+  if (!g) { g = todos[0]; grupoAdulto = g[0]; }
+  tela.innerHTML = `<main class="pagina lista"><div class="cabeca"><h1 class="forte">Adulto</h1></div>
+    <div class="categorias" role="group" aria-label="Grupos adultos">${todos.map(([n], i) => `<button data-grupo="${i}" aria-pressed="${n === grupoAdulto}">${esc(n)}</button>`).join('')}</div>
+    <div class="grade${g[2] === 'canal' ? ' canais' : ''}"></div></main>`;
+  aosPoucos($('.grade'), g[1], g[2] === 'canal' ? canal : cartaz, 60);
+  const escolhido = $('[data-grupo][aria-pressed=true]');
+  escolhido.parentNode.scrollLeft = escolhido.offsetLeft - innerWidth / 3;
+  tela.onclick = e => {
+    const b = e.target.closest('[data-grupo]');
+    if (!b) return;
+    grupoAdulto = todos[b.dataset.grupo][0];
+    volteiAgora = false;
+    paginaAdulto();
+    scrollTo(0, 0);
+    $('[data-grupo][aria-pressed=true]').focus({ preventScroll: true });
+  };
+}
+
+function grupo(q, i) {
+  const g = grupos[q] && [...grupos[q]][i];
+  if (!g || !aparece(g[1][0])) return naoAchei();
+  document.title = g[0] + ' | Europlay';
+  tela.innerHTML = `<main class="pagina lista"><button class="voltar" data-voltar aria-label="Voltar">${ic.volta}</button><h1 class="forte">${esc(g[0])}</h1><p class="conta">${quantos(g[1].length, 'título', 'títulos')}</p><div class="grade"></div></main>`;
+  aosPoucos($('.grade'), g[1], cartaz, 60);
+}
+
+// ------------------------------------------------------------------ busca que entende o que a pessoa quis escrever
+/** Acha pelo começo das palavras ("até que a s" já traz "Até que a sorte nos separe"), por pedaço do nome
+ *  e por erro de digitação ("mandagascar" acha "Madagascar" e pergunta "Você quis dizer…?").
+ *  O índice (palavra -> títulos) é montado na primeira busca e vale até a lista mudar. */
+const Busca = (() => {
+  let feito = null;
+  const LIXO = /\[[^\]]*\]|\((?:19|20)\d{2}\)|\(4k\)|\b4k\b|\bleg\b|\bdublado\b|\blegendado\b/g;
+  const VAZIAS = new Set(['filme', 'filmes', 'serie', 'series', 'temporada', 'completo', 'completa', 'dublado', 'legendado', 'hd']);
+  const palavras = s => Dados.simples(s).replace(LIXO, ' ').split(/[^a-z0-9]+/).filter(Boolean);
+  const copia = t => (/\[cam\]/.test(t.busca) ? 9 : 0) + (/\[l\]|\bleg\b/.test(t.busca) ? 3 : 0) + (/4k/.test(t.busca) ? 1 : 0);
+  const chave = t => t.tipo + '|' + palavras(t.nome).join(' ') + '|' + t.limpo.ano;
+
+  function monta() {
+    const vocab = new Map(), ws = [];
+    T.forEach((t, i) => {
+      const w = palavras(t.nome);
+      ws.push(w);
+      for (const x of new Set(w)) { const l = vocab.get(x); if (l) l.push(i); else vocab.set(x, [i]); }
+    });
+    feito = { T, vocab, ws, lista: [...vocab.keys()] };
+  }
+
+  /** Quantas letras trocar, tirar, pôr ou inverter para ir de a até b; para de contar passando de max. */
+  function dist(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let p2 = null, p = [];
+    for (let j = 0; j <= b.length; j++) p.push(j);
+    for (let i = 1; i <= a.length; i++) {
+      const c = [i];
+      let menor = i;
+      for (let j = 1; j <= b.length; j++) {
+        let v = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (p2 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, p2[j - 2] + 1);
+        c.push(v);
+        if (v < menor) menor = v;
+      }
+      if (menor > max) return max + 1;
+      p2 = p; p = c;
+    }
+    return p[b.length];
+  }
+
+  /** Para uma palavra digitada: cada palavra da lista que serve e quanto ela "custa" (0 = igual). */
+  function custos(q, ultima) {
+    const m = new Map(), n = q.length, lim = n <= 3 ? 0 : n <= 5 ? 1 : n <= 8 ? 2 : 3;
+    for (const w of feito.lista) {
+      let c;
+      if (w === q) c = 0;
+      else if (w.startsWith(q)) c = ultima ? .1 : .6;   // a última palavra ainda está sendo escrita
+      else if (n >= 3 && w.includes(q)) c = 1;
+      else if (lim && (w[0] === q[0] || w[1] === q[1] || w[0] === q[1])) {
+        let d = dist(q, w, lim);
+        if (ultima && d > 0 && w.length > n) for (const k of [n - 1, n, n + 1]) if (k > 2 && k < w.length) d = Math.min(d, dist(q, w.slice(0, k), lim));
+        if (d <= lim) c = 2 + d;
+      }
+      if (c !== undefined) m.set(w, c);
+    }
+    return m;
+  }
+
+  function procura(texto) {
+    if (!feito || feito.T !== T) monta();
+    let Q = palavras(texto);
+    if (Q.some(q => !VAZIAS.has(q))) Q = Q.filter(q => !VAZIAS.has(q));
+    if (!Q.length) return null;
+    const fim = /\s$/.test(texto), C = Q.map((q, i) => custos(q, i === Q.length - 1 && !fim)), frase = Q.join(' ');
+    const postos = m => { let n = 0; for (const w of m.keys()) n += feito.vocab.get(w).length; return n; };
+    const passa = (indices, folga) => {
+      const melhor = new Map();
+      for (const i of indices) {
+        const t = T[i];
+        if (!limpo(t)) continue;
+        const ws = feito.ws[i];
+        let soma = 0, falta = 0, torto = false;
+        const troca = [];
+        for (let k = 0; k < Q.length; k++) {
+          let b = Infinity, bw = '';
+          for (const w of ws) { const c = C[k].get(w); if (c !== undefined && c < b) { b = c; bw = w; } }
+          if (b === Infinity) { if (++falta > folga) break; soma += 4; troca.push(Q[k]); continue; }
+          soma += b;
+          if (b >= 2) torto = true;
+          troca.push(b >= 2 ? bw : Q[k]);
+        }
+        if (falta > folga) continue;
+        const nome = ws.join(' ');
+        let nota = soma + Math.max(0, ws.length - Q.length) * .12 + (t.img ? 0 : 1.5) + copia(t) * .15;
+        if (nome.startsWith(frase)) nota -= 3; else if (nome.includes(frase)) nota -= 1.5;
+        const k = chave(t), ja = melhor.get(k);
+        if (!ja || nota < ja.nota) melhor.set(k, { t, nota, torto, troca });
+      }
+      return [...melhor.values()].sort((a, b) => a.nota - b.nota || b.t.nota - a.t.nota || (+b.t.limpo.ano || 0) - (+a.t.limpo.ano || 0));
+    };
+    // Começa pela palavra que aparece em menos títulos: é a que mais filtra.
+    let s = 0;
+    const tamanhos = C.map(postos);
+    tamanhos.forEach((n, i) => { if (n < tamanhos[s]) s = i; });
+    const daPalavra = k => { const u = new Set(); for (const w of C[k].keys()) for (const i of feito.vocab.get(w)) u.add(i); return u; };
+    let r = passa(daPalavra(s), 0), relaxado = false;
+    if (!r.length && Q.length >= 2) {
+      const u = new Set();
+      C.forEach((_, k) => { for (const i of daPalavra(k)) u.add(i); });
+      r = passa(u, 1);
+      relaxado = r.length > 0;
+    }
+    const lista = r.filter(x => x.t.tipo !== 'canal'), canais = r.filter(x => x.t.tipo === 'canal');
+    const forte = r.some(x => !x.torto), quis = !forte && r.length && !relaxado ? r[0].troca.join(' ') : '';
+    return { lista, canais, quis: quis && quis !== frase ? quis : '', relaxado };
+  }
+
+  // O que a pessoa abriu pela busca vira recomendação: outros títulos das mesmas categorias.
+  const buscas = () => guardado.le('buscas').l || [];
+  function lembra(q, id) {
+    const l = buscas().filter(x => x.id !== id);
+    l.unshift({ q, id, em: Date.now() });
+    guardado.grava('buscas', { l: l.slice(0, 30) });
+  }
+  function recomenda(n = 18) {
+    const base = [...new Set(buscas().map(x => porId[x.id]).filter(t => t && limpo(t) && t.tipo !== 'canal'))].slice(0, 8);
+    const ja = new Set(base.map(chave)), out = [];
+    const filas = base.map(t => (grupos[t.tipo].get(t.grupo) || []).filter(o => o.img && limpo(o)).sort((a, b) => b.nota - a.nota || b.quando - a.quando));
+    for (let volta = 0; out.length < n && volta < 60 && filas.some(f => f.length); volta++)
+      for (const f of filas) {
+        while (f.length) { const o = f.shift(), k = chave(o); if (!ja.has(k)) { ja.add(k); out.push(o); break; } }
+        if (out.length >= n) break;
+      }
+    return out;
+  }
+  const recentes = () => [...new Set(buscas().map(x => x.q))].slice(0, 5);
+  const prepara = () => { if (T.length && (!feito || feito.T !== T)) monta(); };
+  return { procura, lembra, recomenda, recentes, prepara };
+})();
+
+let procura = '', escreveBusca = null;
+const TECLADO = 'abcdefghijklmnopqrstuvwxyz1234567890';
+function buscar() {
+  document.title = 'Buscar | Europlay';
+  const proprio = deitado();   // TV e tela deitada: o teclado do app; celular em pé: o teclado do aparelho
+  tela.innerHTML = `<main class="pagina lista busca ${proprio ? 'com-teclado' : ''}"><h1 class="forte">Buscar</h1>
+    <div class="lado-busca">${proprio ? `<div class="escrito" aria-live="polite"><span></span><i></i></div>
+      <div class="teclado" role="group" aria-label="Teclado">${[...TECLADO].map(c => `<button class="tecla" data-tecla="${c}">${c}</button>`).join('')}
+        <button class="tecla larga" data-tecla=" " aria-label="Espaço">${ic.espaco}</button><button class="tecla larga" data-apaga aria-label="Apagar">${ic.apaga}</button><button class="tecla larga" data-limpa>Limpar</button></div>`
+      : `<input class="campo" id="procura" type="search" enterkeyhint="search" autocomplete="off" aria-label="Buscar canal, filme ou série" placeholder="Canal, filme ou série" value="${esc(procura)}">`}
+      <div class="sugestoes"></div></div>
+    <div id="achados"></div></main>`;
+  const campo = $('#procura'), escrito = $('.escrito span');
+  const secao = (n, l, c = '') => `<section class="achado"><h2>${n}</h2><div class="grade ${c}">${l.map(cartaz).join('')}</div></section>`;
+  const emAlta = () => { const l = T.length ? escolhas(PAGINAS['']) : { novos: [] }; return [...new Set([...(l.alta || []), ...l.novos])].slice(0, 14); };
+  const acha = () => {
+    const alvo = $('#achados'), sug = $('.sugestoes');
+    if (!alvo || atual !== '#/buscar') return;   // saiu da busca antes de a procura rodar
+    const r = procura.trim() ? Busca.procura(procura) : null;
+    if (!r) {
+      const rec = Busca.recomenda(), alta = emAlta(), rs = Busca.recentes();
+      sug.innerHTML = rs.length ? `<h3>Buscas recentes</h3>${rs.map(q => `<button class="sugestao" data-quis="${esc(q)}">${esc(q)}</button>`).join('')}` : '';
+      alvo.innerHTML = (rec.length ? secao('Recomendações a partir das suas buscas', rec) : '') + (alta.length ? secao('Em alta e novidades', alta) : '');
+      return;
+    }
+    const { lista, canais, quis, relaxado } = r, nome = esc(procura.trim());
+    sug.innerHTML = lista.length ? `<h3>Sugestões</h3>${lista.slice(0, 6).map(x => `<a class="sugestao" href="#/titulo/${x.t.id}">${esc(x.t.titulo)}</a>`).join('')}` : '';
+    let html = quis ? `<p class="quis">Você quis dizer <button class="bt" data-quis="${esc(quis)}">${esc(quis)}</button>?</p>` : '';
+    if (relaxado || (!lista.length && !canais.length)) {
+      if (Dados.simples(procura).replace(/[^a-z0-9]/g, '').length < 3) html += '<div class="vazio"><p>Continue escrevendo…</p></div>';
+      else html += `<div class="vazio indisponivel"><h2>“${nome}” não está disponível no Europlay</h2><p>Fale com o suporte para verificar.</p></div>`;
+    }
+    if (lista.length) html += secao(relaxado ? 'Parecidos com a sua busca' : 'Filmes e séries', lista.slice(0, 40).map(x => x.t));
+    if (canais.length) html += secao('Canais', canais.slice(0, 30).map(x => x.t), 'canais');
+    if (!lista.length && !canais.length) { const alta = emAlta(); if (alta.length) html += secao('Talvez você goste', alta); }
+    alvo.innerHTML = html;
+  };
+  let demora;
+  const mostra = () => { if (escrito) escrito.textContent = procura; };
+  escreveBusca = v => {
+    procura = v.replace(/^\s+/, '').replace(/\s{2,}/g, ' ').slice(0, 60);
+    mostra();
+    clearTimeout(demora);
+    demora = setTimeout(acha, 150);
+  };
+  tela.onclick = e => {
+    const k = e.target.closest('[data-tecla]'), q = e.target.closest('[data-quis]'), a = e.target.closest('a[href^="#/titulo/"]');
+    if (k) escreveBusca(procura + k.dataset.tecla);
+    else if (e.target.closest('[data-apaga]')) escreveBusca(procura.slice(0, -1));
+    else if (e.target.closest('[data-limpa]')) escreveBusca('');
+    else if (q) { escreveBusca(q.dataset.quis); if (campo) campo.value = procura; }
+    else if (a && procura.trim()) Busca.lembra(procura.trim(), a.getAttribute('href').split('/')[2]);
+  };
+  if (campo) {
+    campo.oninput = () => { procura = campo.value; clearTimeout(demora); demora = setTimeout(acha, 180); };
+    campo.onkeydown = e => { if (e.key === 'Enter') campo.blur(); };
+  }
+  mostra();
+  acha();
+  setTimeout(Busca.prepara, 60);   // o índice fica pronto enquanto a pessoa escolhe a primeira letra
+  if (campo && !volteiAgora) campo.focus();
+}
+// Teclado de verdade (computador, BlueStacks, controle com letras) também escreve no teclado do app.
+addEventListener('keydown', e => {
+  if (atual !== '#/buscar' || !$('.teclado') || !escreveBusca || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key.length === 1 && /[\p{L}\p{N} ]/u.test(e.key)) { e.preventDefault(); escreveBusca(procura + e.key); }
+  else if (e.key === 'Backspace' && procura) { e.preventDefault(); escreveBusca(procura.slice(0, -1)); }
+});
+
+// ------------------------------------------------------------------ minha lista e ajustes
+function minhaLista() {
+  document.title = 'Minha lista | Europlay';
+  const l = recentes(lista);
+  tela.innerHTML = `<main class="pagina lista"><h1 class="forte">Minha lista</h1>${l.length
+    ? `<div class="grade">${l.map(cartaz).join('')}</div>`
+    : `<div class="vazio"><p>Escolha “Adicionar à Minha lista” na página de um filme ou série para guardar aqui o que quer ver depois.</p>
+       <a class="bt cor" href="#/">Escolher um título</a></div>`}</main>`;
+}
+
+function ajustes() {
+  document.title = 'Ajustes | Europlay';
+  const n = q => T.filter(t => t.tipo === q).length, previa = guardado.le('ajustes').previa || 'auto';
+  const linhas = l => `<dl class="ficha-conta">${l.filter(x => x[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
+  tela.innerHTML = `<main class="pagina lista ajustes"><h1 class="forte">Ajustes</h1>
+    <section><h2>Perfil</h2><p>Você está em <strong>${esc(conta.perfil || 'Europlay')}</strong>.</p>
+      <div class="acoes"><button class="bt" data-perfis>Trocar de perfil</button></div></section>
+    <section><h2>Sua lista</h2>
+      ${linhas([['Nome', conta.lista], ['Válida até', conta.validade], ['Telas ao mesmo tempo', conta.telas]])}
+      <p class="conta">${[quantos(n('canal'), 'canal', 'canais'), quantos(n('filme'), 'filme', 'filmes'), quantos(n('serie'), 'série', 'séries')].join(', ')}.</p>
+      <div class="acoes"><button class="bt cor" data-abre="recarrega">Atualizar lista</button><button class="bt" data-abre="troca">Trocar de lista</button></div></section>
+    <section><h2>Prévia em vídeo</h2><p>Na página de um filme ou série, o vídeo começa a tocar atrás do texto. Ao apertar Assistir, ele continua em tela cheia de onde estava.</p>
+      <div class="acoes">${[['auto', 'Ligada'], ['nao', 'Desligada']].map(([k, x]) => `<button class="bt" data-previa="${k}" aria-pressed="${k === (previa === 'nao' ? 'nao' : 'auto')}">${x}</button>`).join('')}</div></section>
+    <section><h2>Guia de canais</h2><p>Programação, reprise e o player original para os canais ao vivo.</p>
+      <div class="acoes"><button class="bt" data-abre="guia">Abrir o guia completo</button></div></section>
+    ${T.some(t => t.adulto) ? `<section><h2>Conteúdo adulto</h2>${adulto ? '<p>A aba Adulto está liberada neste perfil e aparece no menu de cima.</p><div class="acoes"><button class="bt" data-esconde>Esconder a aba Adulto</button></div>'
+      : `<p>Os canais adultos ficam numa aba própria, escondida até ser liberada com a senha.</p><form id="libera"><label for="senha">Senha</label><input class="campo" id="senha" type="password" inputmode="numeric" autocomplete="off">
+        <div class="acoes"><button class="bt">Liberar a aba Adulto</button></div></form><p class="erro" role="alert" hidden>Senha errada.</p>`}</section>` : ''}
+    <section><h2>Configurações do app</h2><p>Idioma, player, formato dos canais, senha dos pais e categorias escondidas.</p>
+      <div class="acoes"><button class="bt" data-abre="configura">Abrir configurações</button></div></section>
+    <section><h2>Este aparelho</h2>${linhas([['Endereço MAC', conta.mac], ['Chave', conta.chave], ['Licença até', conta.licenca], ['Versão', conta.versao]])}
+      <div class="acoes"><button class="bt" data-atualiza>Procurar atualização</button></div></section></main>`;
+  const f = $('#libera');
+  if (f) f.onsubmit = e => {
+    e.preventDefault();
+    const senha = $('#senha').value;
+    if (senha !== '0000' && !Aparelho.confereSenha(senha)) { $('.erro').hidden = false; $('#senha').select(); return; }
+    poeAdulto(true);
+    refaz();
+    aviso('Aba Adulto liberada no menu');
+  };
+  tela.onclick = e => {
+    const p = e.target.closest('[data-previa]');
+    if (e.target.closest('[data-atualiza]')) { if (Aparelho.procuraAtualizacao) Aparelho.procuraAtualizacao(); else aviso('Atualização só no aparelho'); }
+    else if (e.target.closest('[data-esconde]')) { poeAdulto(false); refaz(); aviso('Aba Adulto escondida'); }
+    else if (p) { const o = guardado.le('ajustes'); o.previa = p.dataset.previa; guardado.grava('ajustes', o); refaz(); }
+  };
+}
+
+// ------------------------------------------------------------------ vídeo
+let tocado = null;
+/** O que o player precisa saber. null: a série não tem episódios (ou ainda não chegaram). */
+function montaPedido(t, qual) {
+  const um = o => ({ n: o.titulo, nome: o.nome, id: o.num, x: o.ext, u: o.url }), fala = guardado.le('idioma'), d = t.det || {};
+  const p = { tipo: t.tipo, nome: t.nome, grupo: t.grupo, adulto: t.adulto, i: 0, pos: 0, sinopse: d.sinopse || '', tmdb: d.tmdb || '', audio: fala.audio || 'pt', legenda: fala.legenda || 'pt' };
+  if (t.tipo === 'canal') {
+    // O player troca de canal sozinho: leva os vizinhos do mesmo grupo.
+    const g = grupos.canal.get(t.grupo) || [t], onde = Math.max(0, g.indexOf(t)), de = Math.max(0, onde - 250);
+    p.itens = g.slice(de, de + 500).map(um);
+    p.i = onde - de;
+  } else if (t.tipo === 'filme') {
+    p.itens = [um(t)];
+    p.pos = visto[t.id] ? visto[t.id].seg : 0;
+  } else {
+    if (!d.episodios || !d.episodios.length) return null;
+    const e = d.episodios[qual] || paradaEm(t) || d.episodios[0];
+    p.itens = d.episodios.map(x => ({ n: `${t.titulo}: ${sigla(x)}`, id: x.id, x: x.x, u: x.u, s: x.s, e: x.e, k: x.k, t: x.t, tn: x.tn, temp: x.temp, num: x.num }));
+    p.i = d.episodios.indexOf(e);
+    p.pos = e.pos || 0;
+  }
+  return p;
+}
+async function toca(t, qual, doZero, calmo) {
+  if (t.tipo === 'serie' && !t.det) {
+    aviso('Buscando os episódios…', true);
+    await Dados.detalhe(t);
+    aviso('');
+  }
+  const p = montaPedido(t, qual);
+  if (!p) { aviso(t.det ? 'Esta série ainda não tem episódios' : 'O servidor não respondeu com os episódios'); return; }
+  if (doZero) p.pos = 0;
+  p.zero = !!doZero;
+  p.calmo = !!calmo;   // entrou sozinho depois de parado: o player abre sem os controles
+  p.daPrevia = !!previaChave;   // se não for o mesmo vídeo, o servidor pode demorar a soltar o acesso da prévia
+  if (t.tipo !== 'canal') guardado.agora('ordem', 'v' + t.id);
+  paraClipe();
+  clearTimeout(relogioPrevia);   // o aparelho decide: passa a prévia para a tela cheia ou a desliga
+  clearTimeout(relogioCalma);
+  previaChave = '';
+  corpo.classList.remove('previa', 'so-filme');
+  tocado = t;
+  Aparelho.toca(JSON.stringify(p));
+}
+
+// ------------------------------------------------------------------ respostas do aparelho
+let primeiras, minhas = 0, ultimas = '';
+const esperaMarcas = new Promise(ok => { primeiras = ok; });
+window.doAparelho = (oque, r) => {
+  if (oque === 'detalhe') Dados.chegou(r);
+  else if (oque === 'recarregou') { if (r) location.reload(); else aviso(''); }
+  else if (oque === 'clipe') { if (clipeItem) { if (r === -1) paraClipe(); else clipeItem.classList.toggle('rodando', !!r); } }
+  else if (oque === 'previa') { corpo.classList.toggle('previa', !!r && /^#\/titulo\/[^/]+$/.test(atual)); if (!r) { previaChave = ''; corpo.classList.remove('so-filme'); } calma(); }
+  else if (oque === 'marcas') {
+    if (primeiras) { primeiras(r); primeiras = null; return; }
+    const novas = JSON.stringify(r), mudou = novas !== ultimas, t = tocado;
+    ultimas = novas;
+    usaMarcas(r);
+    if (minhas) { minhas--; return; }   // resposta do próprio toque: a tela já mostrou
+    tocado = null;
+    if (!mudou || !pronto) return;
+    refaz();
+    // Voltou de uma série: os episódios mostram até onde cada um foi visto.
+    if (t && t.tipo === 'serie') Dados.detalhe(t, true).then(() => { if (/^#\/(titulo\/.*|series)?$/.test(atual)) refaz(); });
+  }
+};
+
+function favorita(t, sim) {
+  const onde = t.tipo === 'canal' ? canaisFav : lista;
+  if (sim) onde[t.id] = { em: Date.now() }; else delete onde[t.id];
+  if (sim && t.tipo !== 'canal') guardado.agora('ordem', 'l' + t.id);
+  minhas++;
+  Aparelho.favorito(t.tipo, t.nome, sim);
+}
+
+// ------------------------------------------------------------------ navegação
+let volteiAgora = false, pronto = false, passos = 0;   // passos: em que tela do histórico estamos (1 = primeira)
+const alturas = {}, focos = {};
+let atual = '';
+
+/** Troca a tela atual sem criar outra no histórico. */
+function troca(hash) { history.replaceState({ n: passos }, '', hash); rota(false); }
+function sair() { if (passos > 1) history.back(); else troca('#/'); }
+
+/** Como achar de novo o item em foco depois que a tela for redesenhada. */
+function seletor(a) {
+  const s = [...a.attributes].filter(x => /^(data-(?!zona|chave|vez)|href$)/.test(x.name)).map(x => `[${x.name}=${JSON.stringify(x.value)}]`).join(''), f = a.closest('[data-f]');
+  return s && (f ? `[data-f=${JSON.stringify(f.dataset.f)}] ` : '') + s;
+}
+
+function poeAdulto(v) { const o = guardado.le('ajustes'); o.adulto = v; guardado.grava('ajustes', o); adulto = v; menuAdulto(); }
+function menuAdulto() { const a = $('.menu a[href="#/adulto"]'); if (a) a.hidden = !(adulto && T.some(t => t.adulto)); }
+
+function rota(volta) {
+  adulto = !!guardado.le('ajustes').adulto;   // cada perfil tem o seu
+  menuAdulto();
+  clearInterval(gira);
+  paraClipe();
+  if (previaChave !== (location.hash || '#/')) paraPrevia();   // redesenhar a mesma página não recomeça o vídeo
+  trocaBanner = null;
+  if (olho) olho.disconnect();
+  const a = document.activeElement;
+  if (atual) focos[atual] = tela.contains(a) ? seletor(a) : '';
+  volteiAgora = volta;
+  tela.onclick = null;
+  atual = location.hash || '#/';
+  const [, r = '', id, n] = atual.split('/');
+  corpo.classList.toggle('sem-topo', r === 'titulo' || r === 'grupo');
+  corpo.classList.toggle('na-casa', r in PAGINAS);
+  $$('.menu a, .baixo a').forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === '#/' + r));
+  corpo.dataset.r = r;
+  $('.onde').textContent = { '': 'Início', series: 'Séries', filmes: 'Filmes', adulto: 'Adulto', aovivo: 'Canais ao vivo', lista: 'Minha lista', buscar: 'Buscar', ajustes: 'Meu Europlay' }[r] || '';
+  const m = $('.menu [aria-current]');
+  if (m) m.parentNode.scrollLeft = m.offsetLeft - innerWidth / 3;
+  if (r === 'titulo') titulo(id, n);
+  else if (r === 'lista') minhaLista();
+  else if (r === 'aovivo') aoVivo();
+  else if (r === 'adulto') paginaAdulto();
+  else if (r === 'grupo') grupo(id, n);
+  else if (r === 'buscar') buscar();
+  else if (r === 'ajustes') ajustes();
+  else inicio(r in PAGINAS ? r : '');
+  scrollTo(0, volta ? alturas[atual] || 0 : 0);
+  // Com controle remoto sempre há algo em foco: o mesmo de antes, ou o botão principal da tela.
+  const no = document.activeElement;
+  if (teclas && !no.matches('input') && (!no.closest('header') || corpo.classList.contains('sem-topo'))) {
+    const alvo = volta && focos[atual] && $(focos[atual], tela) || primeiro();
+    if (alvo) { chegando = true; alvo.focus({ preventScroll: true }); chegando = false; }
+  }
+  noMenu();
+  rolou();
+}
+let chegando = false;
+const primeiro = () => $('.banner .bt', tela) || $('.principal', tela) || $('.folha [aria-pressed=true]', tela) || $('.lado a, .lado button', tela) || $('main a, main button:not(.voltar)', tela) || $('.menu [aria-current]') || $('.menu a');
+
+/** Desenha a mesma tela com os dados novos, sem perder o lugar nem o foco. */
+function refaz() {
+  if (atual === '#/buscar') return;   // refazer apagaria o teclado aberto; os achados não mudam
+  const lados = {}, rolagens = $$('.lado,.lista-acoes', tela).map(x => x.scrollTop), a = document.activeElement, s = !teclas && tela.contains(a) && seletor(a);
+  $$('.fileira', tela).forEach(f => { lados[f.dataset.f] = $('.trilho', f).scrollLeft; });
+  alturas[atual] = scrollY;
+  rota(true);
+  $$('.fileira', tela).forEach(f => { if (lados[f.dataset.f] && !f.classList.contains('viva')) $('.trilho', f).scrollLeft = lados[f.dataset.f]; });
+  $$('.lado,.lista-acoes', tela).forEach((x, i) => { x.scrollTop = rolagens[i] || 0; });
+  if (s && $(s, tela)) $(s, tela).focus({ preventScroll: true });
+}
+
+// Tela nova ainda não tem marca no histórico; se já tem, a pessoa voltou para ela.
+function chegou() {
+  if (!pronto) return;
+  const marca = history.state && history.state.n;
+  if (marca) passos = marca; else history.replaceState({ n: ++passos }, '');
+  rota(!!marca);
+}
+addEventListener('hashchange', chegou);
+
+const rolou = () => {
+  corpo.classList.toggle('desceu', scrollY > innerHeight * .3 || !$('.banner'));
+  alturas[atual] = scrollY;
+};
+addEventListener('scroll', rolou, { passive: true });
+addEventListener('resize', () => { if (corpo.classList.contains('previa') && !deitado()) paraPrevia(); });
+
+document.addEventListener('click', e => {
+  mexeu = Date.now();
+  const l = e.target.closest('[data-toca]');
+  if (l) {
+    e.preventDefault();
+    const t = porId[l.dataset.toca];
+    if (t.tipo === 'canal' && escolhendo && atual === '#/aovivo') {
+      const sim = !canaisFav[t.id];
+      favorita(t, sim);
+      if (sim) $('.quadro', l).insertAdjacentHTML('beforeend', ic.estrela); else $('.estrela', l).remove();
+    } else toca(t, l.dataset.ep, 'zero' in l.dataset);
+    return;
+  }
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  if ('voltar' in d) sair();
+  else if ('perfis' in d) Aparelho.perfis();
+  else if (d.abre) {
+    if (d.abre === 'recarrega') aviso('Atualizando a lista. Listas grandes podem levar alguns minutos.', true);
+    Aparelho.abre(d.abre);
+  } else if (d.lista) {
+    const sim = !lista[d.lista];
+    favorita(porId[d.lista], sim);
+    b.setAttribute('aria-pressed', sim);
+    $('svg', b).outerHTML = sim ? ic.feito : ic.mais;
+    $('span', b).textContent = sim ? 'Na Minha lista' : 'Adicionar à Minha lista';
+    aviso(sim ? 'Guardado na sua lista' : 'Tirado da sua lista');
+  } else if (d.gosto) {
+    const o = guardado.le('gosto'), novo = gostoDe(d.gosto) === d.k ? '' : d.k;
+    if (novo) o[d.gosto] = novo; else delete o[d.gosto];
+    guardado.grava('gosto', o);
+    $$('[data-gosto]', tela).forEach(x => x.setAttribute('aria-pressed', x.dataset.k === novo));
+  } else if (d.esquece) {
+    const t = porId[d.esquece];
+    delete visto[t.id];
+    minhas++;
+    Aparelho.esquece(t.tipo, t.nome);
+    refaz();
+    aviso('Tirado de Continuar assistindo');
+  } else if (d.trailer) Aparelho.trailer(d.trailer);
+  else if (d.manda) Aparelho.compartilha(`Veja “${porId[d.manda].titulo}” no Europlay`);
+});
+
+// Imagem que não carregou some e deixa o fundo liso, sem o ícone de figura quebrada. A larga dá lugar ao cartaz.
+document.addEventListener('error', e => {
+  const i = e.target;
+  if (i.tagName !== 'IMG') return;
+  if (i.dataset.de) {
+    const t = porId[i.dataset.de];
+    t.det.fundo = '';
+    i.outerHTML = foto(t);
+    return;
+  }
+  i.style.visibility = 'hidden';
+  const c = i.closest('.da-lista, .canal, .item');
+  if (c && !i.closest('.cena')) c.classList.add('sem-foto');
+}, true);
+
+// ------------------------------------------------------------------ controle remoto
+const setas = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+const noMenu = () => corpo.classList.toggle('no-menu', teclas && !!document.activeElement.closest('header'));
+document.addEventListener('focusin', e => {
+  noMenu();
+  if (!teclas) return;
+  const a = e.target;
+  if (a.matches('.item')) acende(a, chegando);
+  else {
+    apaga();
+    if (a.closest('.banner,header') && !chegando) scrollTo({ top: 0, behavior: 'smooth' });
+    if (a.dataset.parte) { const p = $('#p-' + a.dataset.parte); if (p) p.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+  }
+});
+addEventListener('pointerdown', () => { mexeu = Date.now(); modo(false); corpo.classList.remove('no-menu'); }, true);
+
+const foca = x => { if (x) x.focus({ preventScroll: true }); };
+/** Entra numa faixa da tela: no menu, no item atual; na fileira, onde a pessoa tinha parado. */
+function entra(z) {
+  if (z.matches('header')) foca($('.menu [aria-current]') || $('.menu a'));
+  else if (z.matches('.fileira')) foca($$('.item', z)[+z.dataset.vez || 0]);
+  else foca($('.bt', z));
+}
+addEventListener('keydown', e => {
+  mexeu = Date.now();
+  const s = setas[e.key], eu = document.activeElement;
+  if (!s) { if (e.key === 'Enter') modo(true); return; }
+  if (eu && eu.tagName === 'INPUT' && s[0]) return;
+  const vinha = teclas;
+  modo(true);
+  e.preventDefault();
+  if (!eu || eu === corpo) return foca(primeiro());
+  if (!vinha && eu.matches('.item')) return acende(eu);
+  const zona = eu.closest('[data-zona]');
+  if (zona && s[1]) {
+    const zonas = $$('[data-zona]').filter(z => z.offsetHeight), z = zonas[zonas.indexOf(zona) + s[1]];
+    if (z) return entra(z);
+    if (zona.matches('header') && s[1] > 0) return foca($('main input, main a, main button:not(.voltar)', tela));
+    return;
+  }
+  if (zona) {
+    const l = $$(zona.matches('.fileira') ? '.item' : zona.matches('header') ? '.eu,.menu a' : '.bt', zona).filter(x => x.offsetWidth), n = l.indexOf(eu) + s[0];   // só o que aparece nesta tela
+    if (l[n]) { foca(l[n]); if (zona.matches('header')) l[n].scrollIntoView({ block: 'nearest', inline: 'center' }); }
+    else if (zona.matches('.banner') && trocaBanner) trocaBanner(s[0]);
+    return;
+  }
+  // Nas outras telas, as setas levam ao item mais próximo naquela direção.
+  const a = eu.getBoundingClientRect(), cx = a.left + a.width / 2, cy = a.top + a.height / 2;
+  let melhor, menor = Infinity;
+  for (const x of $$('a[href],button,input', tela)) {
+    if (x === eu || !x.offsetWidth) continue;
+    const b = x.getBoundingClientRect(), dx = b.left + b.width / 2 - cx, dy = b.top + b.height / 2 - cy;
+    // Distância entre as bordas na direção da seta; o desvio lateral pesa mais.
+    const frente = s[0] ? (s[0] > 0 ? b.left - a.right : a.left - b.right) : (s[1] > 0 ? b.top - a.bottom : a.top - b.bottom);
+    if (frente < -4 || (s[0] ? dx * s[0] : dy * s[1]) <= 0) continue;
+    const lado = s[0] ? Math.max(0, Math.abs(dy) - (a.height + b.height) / 2) * 6 + Math.abs(dy) * .3
+      : Math.max(0, Math.abs(dx) - (a.width + b.width) / 2) * .4 + Math.abs(dx) * .05;
+    const nota = Math.max(0, frente) * (s[0] ? 1 : 3) + lado;
+    if (nota < menor) { menor = nota; melhor = x; }
+  }
+  if (!melhor) { if (s[1] < 0 && !corpo.classList.contains('sem-topo')) entra($('.topo')); return; }
+  foca(melhor);
+  if (!melhor.dataset.parte) melhor.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
+});
+
+(async () => {
+  $('.eu').setAttribute('aria-label', 'Trocar de perfil. Perfil atual: ' + (conta.perfil || ''));
+  tela.innerHTML = '<div class="abrindo" role="status" aria-label="Abrindo sua lista"><i></i></div>';
+  Aparelho.marcas();
+  try {
+    ({ T, porId, porNome, grupos } = await Dados.abre());
+    const m = await esperaMarcas;
+    ultimas = JSON.stringify(m);
+    usaMarcas(m);
+  } catch (e) { console.error(e); falhou = true; }
+  pronto = true;
+  if (conta.tv) modo(true);
+  chegou();
+})();
+})();

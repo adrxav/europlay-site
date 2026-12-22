@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Painel | Europlay</title>
+<link rel="icon" href="img/logo.png">
+<link rel="stylesheet" href="estilo.css">
+<style>
+  body { padding: 2rem 1.25rem 4rem; }
+  main { max-width: 52rem; margin: 0 auto; display: grid; gap: 2rem; }
+  .logo { width: 8rem; }
+  h1 { margin: 0; font-size: 1.8rem; }
+  h2 { margin: 0 0 .8rem; font-size: 1.25rem; }
+  section { background: var(--painel); border: 1px solid var(--linha); border-radius: 1rem; padding: 1.4rem; }
+  form { display: grid; gap: .6rem; }
+  label { font-weight: 600; }
+  textarea.campo { min-height: 5.5rem; padding: .8rem 1rem; resize: vertical; font-size: .9rem; }
+  .bt { justify-self: start; }
+  .ok { background: #12301c; border: 1px solid #2f7a45; border-radius: .8rem; padding: 1rem 1.2rem; }
+  .ok b { font-size: 1.8rem; letter-spacing: .15em; display: block; margin: .3rem 0; color: #fff; }
+  .erro { color: #ff8a80; }
+  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+  th, td { text-align: left; padding: .6rem .4rem; border-bottom: 1px solid var(--linha); }
+  th { color: var(--cinza); font-weight: 600; }
+  td code { font-size: 1rem; letter-spacing: .08em; }
+  .desligado td { opacity: .5; }
+  .busca { margin-bottom: .8rem; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="img/logo.png" alt="Europlay">
+  <section id="porta">
+    <h1>Painel do Europlay</h1>
+    <form id="f-porta"><label for="segredo">Senha do painel</label><input class="campo" id="segredo" type="password" autocomplete="current-password">
+      <button class="bt cor">Entrar</button><p class="erro" hidden>Senha errada.</p></form>
+  </section>
+  <div id="dentro" hidden>
+    <section>
+      <h2>Liberar um cliente</h2>
+      <form id="f-ativa">
+        <label for="lista">Link M3U do cliente</label>
+        <textarea class="campo" id="lista" spellcheck="false" placeholder="http://servidor/get.php?username=...&amp;password=...&amp;type=m3u_plus"></textarea>
+        <label for="nome">Nome do cliente (opcional)</label><input class="campo" id="nome" autocomplete="off">
+        <button class="bt cor">Liberar acesso</button>
+      </form>
+      <div class="ok" id="resultado" hidden></div>
+      <p class="erro" id="erro-ativa" hidden></p>
+    </section>
+    <section>
+      <h2>Clientes liberados</h2>
+      <input class="campo busca" id="busca" placeholder="Procurar por nome, usuário ou código" autocomplete="off">
+      <table><thead><tr><th>Cliente</th><th>Usuário</th><th>Código</th><th>Último uso</th><th></th></tr></thead><tbody id="clientes"></tbody></table>
+    </section>
+  </div>
+</main>
+<script>
+(() => {
+'use strict';
+const BANCO = 'https://wznkbbmpqqgfhzlqoglf.supabase.co/rest/v1/rpc/', CHAVE_API = 'sb_publishable_JDFYqdJvkLMCs-TdzK4Gog_F2lVLzXO';
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const banco = (f, corpo) => fetch(BANCO + f, { method: 'POST', headers: { apikey: CHAVE_API, 'content-type': 'application/json' }, body: JSON.stringify(corpo) })
+  .then(r => { if (!r.ok) throw Error('banco ' + r.status); return r.json(); });
+let segredo = sessionStorage.getItem('ep_painel') || '', todos = [];
+const site = location.origin + location.pathname.replace(/admin\.html$/, '');
+const data = d => d ? new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca';
+
+async function abre(s) {
+  // admin_lista volta vazia com senha errada: confere a senha com uma ativação sem lista (responde "lista" se a senha vale).
+  const teste = await banco('admin_ativa', { p_segredo: s, p_lista: '', p_nome: '' });
+  if (teste.erro !== 'lista') return false;
+  segredo = s; sessionStorage.setItem('ep_painel', s);
+  $('#porta').hidden = true; $('#dentro').hidden = false;
+  await mostra();
+  return true;
+}
+async function mostra() {
+  todos = await banco('admin_lista', { p_segredo: segredo });
+  desenha();
+}
+function desenha() {
+  const q = $('#busca').value.trim().toLowerCase();
+  const l = todos.filter(c => !q || [c.nome, c.usuario, c.codigo].some(x => (x || '').toLowerCase().includes(q)));
+  $('#clientes').innerHTML = l.map(c => `<tr class="${c.ativo ? '' : 'desligado'}"><td>${esc(c.nome) || '—'}</td><td>${esc(c.usuario)}</td><td><code>${esc(c.codigo)}</code></td>
+    <td>${data(c.usado)}</td><td><button class="bt" data-liga="${esc(c.usuario)}" data-v="${!c.ativo}">${c.ativo ? 'Bloquear' : 'Liberar'}</button></td></tr>`).join('')
+    || '<tr><td colspan="5">Nenhum cliente ainda.</td></tr>';
+}
+$('#f-porta').onsubmit = async e => {
+  e.preventDefault();
+  $('#f-porta .erro').hidden = true;
+  try { if (!(await abre($('#segredo').value))) $('#f-porta .erro').hidden = false; }
+  catch (x) { $('#f-porta .erro').hidden = false; $('#f-porta .erro').textContent = 'Sem conexão. Tente de novo.'; }
+};
+$('#f-ativa').onsubmit = async e => {
+  e.preventDefault();
+  const err = $('#erro-ativa'), ok = $('#resultado');
+  err.hidden = true; ok.hidden = true;
+  const lista = $('#lista').value.trim();
+  if (!/^https?:\/\//i.test(lista)) { err.hidden = false; err.textContent = 'Cole o link M3U completo, começando com http.'; return; }
+  try {
+    const r = await banco('admin_ativa', { p_segredo: segredo, p_lista: lista, p_nome: $('#nome').value.trim() });
+    if (r.erro) { err.hidden = false; err.textContent = r.erro === 'lista' ? 'Não achei usuário e senha nesse link. Ele precisa ter username= e password=.' : 'A senha do painel mudou. Recarregue a página.'; return; }
+    ok.hidden = false;
+    ok.innerHTML = `Acesso liberado para <strong>${esc($('#nome').value.trim() || r.usuario)}</strong>. Mande para o cliente:<b>${esc(r.codigo)}</b>
+      Site: <a href="${esc(site)}" target="_blank">${esc(site)}</a><br><button class="bt" id="copia" type="button">Copiar mensagem</button>`;
+    const msg = `Seu acesso ao Europlay no computador está liberado!\nEntre em ${site}\nCódigo de acesso: ${r.codigo}`;
+    $('#copia').onclick = () => navigator.clipboard ? navigator.clipboard.writeText(msg).then(() => { $('#copia').textContent = 'Copiado!'; }) : prompt('Copie a mensagem:', msg);
+    $('#lista').value = ''; $('#nome').value = '';
+    mostra();
+  } catch (x) { err.hidden = false; err.textContent = 'Sem conexão. Tente de novo.'; }
+};
+$('#clientes').onclick = async e => {
+  const b = e.target.closest('[data-liga]');
+  if (!b) return;
+  b.disabled = true;
+  await banco('admin_liga', { p_segredo: segredo, p_usuario: b.dataset.liga, p_ativo: b.dataset.v === 'true' }).catch(() => {});
+  mostra();
+};
+$('#busca').oninput = desenha;
+if (segredo) abre(segredo).catch(() => {});
+})();
+</script>
+</body>
+</html>
