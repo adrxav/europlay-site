@@ -91,6 +91,19 @@ body:has(#entrada) .topo, body:has(#entrada) .baixo { display: none; }
   html { font-size: clamp(11.500px, min(.8vw, 1.42vh), 22px); }
   .banner { height: min(60vh, 40rem); }
 }
+/* Destaque grande no computador, de ponta a ponta como na Netflix: começa atrás do menu e se apaga embaixo. */
+@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
+  .topo { background: linear-gradient(rgb(0 0 0 / .65), transparent); }
+  .casa { padding-top: 0; }
+  .casa > .banner { margin: 0; height: min(56.25vw, 100vh); min-height: 30rem; border-radius: 0; box-shadow: none; background: transparent; }
+  .casa > .banner::after { display: none; }
+  .casa > .banner .cenas { -webkit-mask-image: linear-gradient(#000 60%, transparent 97%); mask-image: linear-gradient(#000 60%, transparent 97%); }
+  .casa > .banner .cenas::after { background: linear-gradient(90deg, rgb(10 12 18 / .8), rgb(10 12 18 / .3) 34%, transparent 58%); }
+  .casa > .banner .texto { left: var(--lado); padding: 0 0 calc(8vw + 2.5rem); max-width: 42rem; }
+  .casa > .banner .etiquetas { right: calc(var(--lado) + 4.2rem); bottom: calc(8vw + 3.1rem); }
+  .casa > .banner > .bt-som { top: auto; right: var(--lado); bottom: calc(8vw + 2.6rem); }
+  .casa > #fixas { position: relative; z-index: 2; margin-top: -8vw; }
+}
 .janela-perfil { position: fixed; inset: 0; z-index: 2200; display: grid; place-items: center; background: rgb(0 0 0 / .7); padding: 1rem; }
 .caixa-perfil { background: var(--painel); border: 1px solid var(--linha); border-radius: 1.2rem; padding: 1.8rem; width: min(36rem, 100%); text-align: center; }
 .caixa-perfil h2 { margin: 0; font-size: 1.6rem; }
@@ -109,7 +122,7 @@ html.com-quem { overflow: hidden; }
 .quem-logo { position: absolute; top: 2.2rem; left: clamp(1.5rem, 3.2vw, 4rem); height: 2.6rem; width: auto; }
 .quem-meio { text-align: center; }
 .quem h1 { margin: 0 0 2.4rem; font-size: clamp(1.9rem, 2.6vw, 3.1rem); font-weight: 700; color: #fff; letter-spacing: -.01em; }
-.quem-lista { display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(1.1rem, 2vw, 2.4rem); }
+.quem-lista { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: clamp(1.1rem, 2vw, 2.4rem); }
 .quem-perfil { width: clamp(6.8rem, 8.6vw, 10rem); text-align: center; color: var(--cinza); outline: none; }
 .quem-foto { position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: .55rem; overflow: hidden;
   outline: .2rem solid transparent; transition: outline-color .15s, transform .15s; }
