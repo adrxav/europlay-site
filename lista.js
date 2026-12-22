@@ -73,9 +73,23 @@ function leitor() {
 }
 
 /** Lê o texto aos pedaços, sem guardar a lista inteira na memória. */
+/** O servidor às vezes responde 404 por alguns minutos e depois volta: tenta de novo, esperando mais a cada vez. */
+async function pega(url) {
+  let erro;
+  for (let i = 0; i < 7; i++) {
+    if (i) await new Promise(ok => setTimeout(ok, 2000 * i));
+    try {
+      const r = await fetch(url, { cache: 'no-store' });
+      if (r.ok) return r;
+      erro = Error('O servidor da lista respondeu ' + r.status);
+      if (r.status === 401) break;   // usuário ou senha recusados: não adianta insistir
+    } catch (e) { erro = Error('Sem resposta do servidor da lista'); }
+  }
+  throw erro;
+}
+
 async function baixa(url, avisa) {
-  const r = await fetch(url, { cache: 'no-store' });
-  if (!r.ok) throw Error('O servidor da lista respondeu ' + r.status);
+  const r = await pega(url);
   const L = leitor(), ler = r.body.pipeThrough(new TextDecoderStream()).getReader();
   let resto = '', lidos = 0, quando = 0;
   for (;;) {

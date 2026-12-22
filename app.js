@@ -68,6 +68,7 @@ const ic = {
   fala: linha('M3 5h18v12h-9l-5 4v-4H3zM7 10h4M14 10h3M7 13h7'),
   tira: linha('m5 5 14 14M19 5 5 19'),
   seta: linha('m9 5 7 7-7 7'),
+  xis: linha('M6 6l12 12M18 6 6 18'),
   cheia: linha('M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'),
   som: linha('M4 9.5v5h3.5L12 18V6L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11'),
   mudo: linha('M4 9.5v5h3.5L12 18V6L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5'),
@@ -176,7 +177,7 @@ const PAGINAS = { '': ['filme', 'serie'], filmes: ['filme'], series: ['serie'] }
 
 function semTitulos() {
   if (falhou || !T.length) return `<main class="pagina lista"><div class="vazio"><h2>${falhou ? 'Não consegui abrir sua lista' : 'Sua lista está vazia'}</h2>
-    <p>Atualize para buscar os canais, filmes e séries de novo.</p>
+    <p>Atualize para buscar os canais, filmes e séries de novo.</p>${typeof falhou === 'string' ? `<p class="motivo">Detalhe: ${esc(falhou)}</p>` : ''}
     <div class="acoes"><button class="bt cor" data-abre="recarrega">Atualizar lista</button><button class="bt" data-abre="troca">Trocar de lista</button></div></div></main>`;
   return `<main class="pagina lista"><div class="vazio"><h2>Sua lista só tem canais</h2><p>Não encontrei filmes nem séries nela.</p><a class="bt cor" href="#/aovivo">Ver os canais</a></div></main>`;
 }
@@ -612,7 +613,8 @@ function aoVivo() {
   tela.onclick = e => {
     const b = e.target.closest('button');
     if (!b) return;
-    if ('cat' in b.dataset) abreCat(+b.dataset.cat);
+    if (b.dataset.abre === 'guia' && Aparelho.somPrevia) { e.stopPropagation(); abreGuia(); }   // no navegador não há o guia do app
+    else if ('cat' in b.dataset) abreCat(+b.dataset.cat);
     else if ('sub' in b.dataset) { tv.sub = +b.dataset.sub; sobe(); desenha(); }
     else if ('voltaTv' in b.dataset) voltaUm();
     else if (b.dataset.fav) {
@@ -703,9 +705,71 @@ function chegouEpg(r) {
   const dec = s => { try { return new TextDecoder().decode(Uint8Array.from(atob(s || ''), c => c.charCodeAt(0))).trim(); } catch (e) { return s || ''; } };
   const l = ((r.r && r.r.epg_listings) || []).map(x => ({ t: dec(x.title), a: +x.start_timestamp, b: +(x.stop_timestamp || x.end_timestamp) })).filter(x => x.t && x.a && x.b).sort((x, y) => x.a - y.a);
   epgs[r.k] = { l, em: Date.now() };
+  linhaGuia(r.k, l);
   const t = porId[r.k];
   if (t) programacao(t, l);
 }
+const pedeEpg = t => { const ped = montaPedido(t); if (ped && Aparelho.epg) Aparelho.epg(t.id, JSON.stringify(ped.itens[ped.i])); };
+
+/** Guia de programação no navegador: os canais de uma subcategoria com o que passa agora, depois e mais tarde.
+ *  No app da TV o botão abre o guia original do aparelho. */
+function abreGuia() {
+  if ($('.guia')) return;
+  const cats = tvCats.length ? tvCats : temasCanais();
+  if (!cats.length) return;
+  let ci = Math.max(0, Math.min(tv.cat, cats.length - 1)), si = Math.max(0, tv.sub);
+  const tocava = tv.canal, volta = document.activeElement;
+  paraClipe();
+  const g = document.createElement('div');
+  g.className = 'guia';
+  g.setAttribute('role', 'dialog'); g.setAttribute('aria-modal', 'true'); g.setAttribute('aria-label', 'Guia de programação');
+  corpo.append(g);
+  corpo.classList.add('com-guia');
+  const desenha = () => {
+    const c = cats[ci], sub = c.subs[Math.min(si, c.subs.length - 1)], l = sub.l.slice(0, 80);
+    g.innerHTML = `<div class="guia-caixa"><div class="guia-topo"><h2>Guia de programação</h2><button class="tv-bt" data-fecha-guia aria-label="Fechar">${ic.xis}</button></div>
+      <div class="categorias guia-cats">${cats.map((x, i) => `<button data-gc="${i}" aria-pressed="${i === ci}">${esc(x.n)}</button>`).join('')}</div>
+      ${c.subs.length > 1 ? `<div class="categorias guia-subs">${c.subs.map((x, i) => `<button data-gs="${i}" aria-pressed="${x === sub}">${esc(x.n)}</button>`).join('')}</div>` : ''}
+      <div class="guia-cab"><span>Canal</span><span>Agora</span><span>Depois</span><span>Mais tarde</span></div>
+      <div class="guia-linhas">${l.map(t => `<button class="guia-linha" data-toca="${t.id}" data-guia="${t.id}"><span class="guia-canal"><span class="tv-ico">${t.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : ''}</span><b>${esc(t.titulo)}</b></span>
+        <span class="guia-prog" data-p="0"><i>Carregando…</i></span><span class="guia-prog" data-p="1"></span><span class="guia-prog" data-p="2"></span></button>`).join('')}</div></div>`;
+    l.forEach((t, i) => { const e = epgs[t.id]; if (e && Date.now() - e.em < 5 * 60000) linhaGuia(t.id, e.l); else setTimeout(() => { if (g.isConnected && $(`[data-guia="${t.id}"]`, g)) pedeEpg(t); }, i * 80); });
+    const f = $('[aria-pressed=true]', $('.guia-subs', g) || $('.guia-cats', g));
+    if (f) f.parentNode.scrollLeft = f.offsetLeft - 100;
+  };
+  const fecha = () => {
+    if (!g.isConnected) return;
+    g.remove(); corpo.classList.remove('com-guia');
+    removeEventListener('keydown', tecla, true);
+    if (volta && volta.focus) volta.focus({ preventScroll: true });
+    const t = porId[tocava];
+    if (t && atual === '#/aovivo') tocaPrevia(t);
+  };
+  const tecla = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); fecha(); } };
+  addEventListener('keydown', tecla, true);
+  g.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) { if (e.target === g) fecha(); return; }
+    if ('fechaGuia' in b.dataset) fecha();
+    else if (b.dataset.gc) { ci = +b.dataset.gc; si = 0; desenha(); }
+    else if (b.dataset.gs) { si = +b.dataset.gs; desenha(); }
+    else if (b.dataset.toca) { g.remove(); corpo.classList.remove('com-guia'); removeEventListener('keydown', tecla, true); }   // o clique segue e o canal abre em tela cheia
+  });
+  desenha();
+  $('[data-fecha-guia]', g).focus();
+}
+function linhaGuia(id, l) {
+  const linha = $(`.guia [data-guia="${id}"]`);
+  if (!linha) return;
+  const agora = Date.now() / 1000, i = l.findIndex(x => x.a <= agora && x.b > agora), seguintes = i >= 0 ? l.slice(i, i + 3) : l.filter(x => x.a > agora).slice(0, 3);
+  $$('.guia-prog', linha).forEach((c, k) => {
+    const p = seguintes[k];
+    if (!p) { c.innerHTML = k ? '' : '<i>Sem programação</i>'; return; }
+    const vivo = p.a <= agora;
+    c.innerHTML = `<b>${esc(p.t)}</b><small>${hora(p.a)} – ${hora(p.b)}</small>${vivo ? `<span class="tv-barra"><i style="width:${Math.min(100, (agora - p.a) / (p.b - p.a) * 100)}%"></i></span>` : ''}`;
+  });
+}
+
 function tocaPrevia(t) {
   const v = $('.tv-video');
   if (!v || atual !== '#/aovivo' || document.hidden || !window.Aparelho || !Aparelho.clipe) return;
@@ -1304,7 +1368,7 @@ addEventListener('keydown', e => {
     const m = await esperaMarcas;
     ultimas = JSON.stringify(m);
     usaMarcas(m);
-  } catch (e) { console.error(e); falhou = true; }
+  } catch (e) { console.error(e); falhou = String(e && e.message || '') || true; }
   pronto = true;
   if (conta.tv) modo(true);
   chegou();

@@ -452,3 +452,38 @@ svg.cheio { fill: currentColor; stroke: none; }
   .tv-prox { padding-left: .8rem; }
   .tv-linha { min-height: 3.200rem; }
 }
+
+/* ---------------------------------------------------------------- guia de programação (navegador) */
+.guia { position: fixed; inset: 0; z-index: 1500; display: grid; place-items: center; padding: 2rem; background: rgb(0 0 0 / .72); }
+.guia-caixa { width: min(78rem, 100%); max-height: 100%; display: flex; flex-direction: column; background: #0d1018; border: 1px solid var(--linha); border-radius: 1rem; overflow: hidden; }
+.guia-topo { display: flex; align-items: center; justify-content: space-between; padding: 1.2rem 1.4rem .4rem; }
+.guia-topo h2 { margin: 0; font-size: 1.6rem; }
+.guia .categorias { padding: .5rem 1.4rem .2rem; }
+.guia-subs { padding-top: 0 !important; }
+.guia-subs button { min-height: 2.2rem; font-size: .92rem; }
+.guia-cab, .guia-linha { display: grid; grid-template-columns: minmax(13rem, 1.1fr) 1.3fr 1fr 1fr; gap: 1rem; align-items: center; }
+.guia-cab { padding: .9rem 1.4rem .5rem; color: var(--cinza); font-size: .85rem; font-weight: 600; border-bottom: 1px solid var(--linha); }
+.guia-linhas { overflow-y: auto; padding: .4rem .8rem 1rem; scrollbar-width: thin; scrollbar-color: var(--verm) transparent; }
+.guia-linha { width: 100%; padding: .6rem .6rem; border-radius: .6rem; text-align: left; border-bottom: 1px solid rgb(255 255 255 / .05); }
+@media (hover: hover) { .guia-linha:hover { background: #1a2030; } }
+.guia-linha:focus-visible { outline: 2px solid #fff; }
+.guia-canal { display: flex; align-items: center; gap: .8rem; min-width: 0; }
+.guia-canal b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guia-canal .tv-ico { width: 3.4rem; height: 2.4rem; flex: none; }
+.guia-prog { display: grid; gap: .15rem; min-width: 0; }
+.guia-prog b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guia-prog small, .guia-prog i { color: var(--cinza); font-size: .85rem; font-style: normal; }
+.guia-prog .tv-barra { flex: none; height: .2rem; margin-top: .25rem; }
+.guia-prog[data-p="0"] b { color: #fff; }
+.guia-prog[data-p="1"], .guia-prog[data-p="2"] { opacity: .8; }
+@media (orientation: portrait) {
+  .guia { padding: .6rem; }
+  .guia-cab { display: none; }
+  .guia-linha { grid-template-columns: 1fr 1.25fr; gap: .7rem; }
+  .guia-canal { gap: .5rem; }
+  .guia-canal .tv-ico { width: 2.4rem; height: 1.8rem; }
+  .guia-canal b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: .9rem; }
+  .guia-prog[data-p="1"], .guia-prog[data-p="2"] { display: none; }
+}
+
+.vazio .motivo { color: var(--cinza); font-size: .85rem; margin-top: -.4rem; }

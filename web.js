@@ -46,7 +46,7 @@ const caixa = (() => {
 
 function baixaLista(url, avisa) {
   return new Promise((ok, erro) => {
-    const w = new Worker('lista.js?v=1797957746');
+    const w = new Worker('lista.js?v=1797958505');
     w.onmessage = ({ data }) => {
       if (data.lidos) avisa(data.lidos);
       else { w.terminate(); data.erro ? erro(Error(data.erro)) : ok(data.pronto); }
@@ -140,10 +140,12 @@ function comeca(s) {
     await preparaHost(s.lista);
     const guardada = await caixa.le('lista_' + s.usuario);
     if (guardada) await preparaHost(guardada.base);
-    if (guardada && Date.now() - guardada.em < DIA) return guardada;
+    const forca = sessionStorage.getItem('ep_atualiza');   // "Atualizar lista": baixa de novo, mas fica com a guardada se o servidor falhar
+    sessionStorage.removeItem('ep_atualiza');
+    if (guardada && !forca && Date.now() - guardada.em < DIA) return guardada;
     const nova = () => baixaLista(semHttps(s.lista), lidos => mostraBaixando(lidos)).then(async l => { await preparaHost(l.base); l.em = Date.now(); caixa.grava('lista_' + s.usuario, l); return l; });
-    if (guardada) { nova().catch(() => {}); return guardada; }   // abre com a de ontem e troca na próxima vez
-    try { return await nova(); } finally { mostraBaixando(0); }
+    if (guardada && !forca) { nova().catch(() => {}); return guardada; }   // abre com a de ontem e troca na próxima vez
+    try { return await nova(); } catch (e) { if (guardada) return guardada; throw e; } finally { mostraBaixando(0); }
   })().then(l => { lista = l; return l; });
 
   let barra;
@@ -558,7 +560,8 @@ function comeca(s) {
     },
     abre: o => {
       if (o === 'recarrega') {
-        caixa.apaga('lista_' + s.usuario).then(() => location.reload());
+        sessionStorage.setItem('ep_atualiza', '1');
+        location.reload();
       } else if (o === 'troca') {
         if (confirm('Sair desta conta e entrar com outro código?')) sai(s.usuario);
       } else aviso('Essa opção fica no app da TV e do celular.');
@@ -1046,10 +1049,10 @@ function comeca(s) {
   // ---------------------------------------------------------------- as telas do app
   const carregaScript = src => new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = erro; document.body.appendChild(sc); });
   // Os perfis vêm do banco: espera um pouco mais por eles (na segunda visita já estão guardados aqui).
-  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797957746')).then(() => {
+  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797958505')).then(() => {
     /* global Dados */
     Dados.abre = () => listaPronta.then(l => Dados.monta(l.c));
-    return carregaScript('app.js?v=1797957746');
+    return carregaScript('app.js?v=1797958505');
   }).catch(e => { console.error(e); aviso('Não deu para abrir o Europlay. Recarregue a página.', 1e9); });
 }
 })();
