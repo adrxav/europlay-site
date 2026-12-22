@@ -226,3 +226,26 @@ html.com-janela { overflow: hidden; }
 .jt-parecido img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .jt-parecido b { position: absolute; inset: auto 0 0; padding: 1.6rem .6rem .5rem; font-size: .85rem; background: linear-gradient(transparent, rgb(0 0 0 / .85)); }
 .jt-parecido:hover, .jt-parecido:focus-visible { transform: scale(1.04); outline: 2px solid #fff; }
+/* Opções da tela de perfis (Conta, Central de Ajuda, Sair) e as janelas delas */
+.quem-opcoes { margin-top: 1.8rem; display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem 1.6rem; }
+.quem-opcoes button { display: inline-flex; align-items: center; gap: .55rem; padding: .55rem .8rem; border-radius: .5rem; color: var(--cinza); font-size: 1.05rem; font-weight: 600; transition: color .15s, background .15s; }
+.quem-opcoes svg { width: 1.35rem; height: 1.35rem; flex: none; }
+.quem-opcoes button:hover, .quem-opcoes button:focus-visible { color: #fff; background: rgb(255 255 255 / .08); outline: none; }
+.quem.gerenciando .quem-opcoes { visibility: hidden; }
+.caixa-info { text-align: left; width: min(32rem, 100%); }
+.caixa-info h2 { text-align: center; margin-bottom: 1.2rem; }
+.info-linha { display: flex; justify-content: space-between; gap: 1rem; padding: .75rem 0; border-bottom: 1px solid var(--linha); }
+.info-linha span { color: var(--cinza); }
+.info-linha b { text-align: right; font-weight: 650; }
+.info-linha small { color: var(--cinza); font-weight: 500; }
+.info-carrega { color: var(--cinza); font-weight: 500; }
+.info-ok { color: #46d369; }
+.info-bt { width: 100%; margin-top: 1.2rem; }
+.info-duvida { border-bottom: 1px solid var(--linha); }
+.info-duvida summary { cursor: pointer; padding: .85rem 0; font-weight: 650; list-style: none; display: flex; justify-content: space-between; gap: 1rem; }
+.info-duvida summary::-webkit-details-marker { display: none; }
+.info-duvida summary::after { content: "+"; color: var(--cinza); font-size: 1.3rem; line-height: 1; }
+.info-duvida[open] summary::after { content: "−"; }
+.info-duvida summary:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: .2rem; }
+.caixa-info .info-duvida p { margin: 0 0 .9rem; }
+.caixa-info .info-suporte { margin: 1.2rem 0 0; text-align: center; }

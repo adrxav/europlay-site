@@ -46,7 +46,7 @@ const caixa = (() => {
 
 function baixaLista(url, avisa) {
   return new Promise((ok, erro) => {
-    const w = new Worker('lista.js?v=1797955879');
+    const w = new Worker('lista.js?v=1797956345');
     w.onmessage = ({ data }) => {
       if (data.lidos) avisa(data.lidos);
       else { w.terminate(); data.erro ? erro(Error(data.erro)) : ok(data.pronto); }
@@ -487,7 +487,9 @@ function comeca(s) {
     favorito: (tipo, nome, sim) => { poe('f:' + tipo + ':' + nome, sim ? 1 : 0); diz('marcas', resumo()); },
     esquece: (tipo, nome) => { poe('v:' + tipo + ':' + nome, 0); diz('marcas', resumo()); },
     detalhe: (chave, tipo, num, nome) => {
-      listaPronta.then(() => (tipo === 'filme' && num ? infoDoFilme(num) : detalhe(tipo, num, nome))).then(d => diz('detalhe', { chave, d }), () => diz('detalhe', { chave, d: null }));
+      listaPronta.then(() => (tipo === 'filme' && num ? infoDoFilme(num)
+        : tipo === 'serie' ? infoDaSerie(num).catch(() => ({})).then(i => ({ ...i, ...detalhe(tipo, num, nome) }))
+        : detalhe(tipo, num, nome))).then(d => diz('detalhe', { chave, d }), () => diz('detalhe', { chave, d: null }));
     },
     toca: j => {
       const p = JSON.parse(j);
@@ -540,6 +542,9 @@ function comeca(s) {
   const ICONE = {
     mais: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>',
     lapis: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/></svg>',
+    conta: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>',
+    ajuda: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="12" cy="17" r="1" fill="currentColor"/></svg>',
+    sair: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6v16h8M10.5 12H21M17 8l4 4-4 4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   };
   let quem = null, janela = null;
   /** Tela "Quem está assistindo?". No começo devolve o perfil escolhido; aberta pelo ícone, troca de perfil. */
@@ -550,7 +555,8 @@ function comeca(s) {
       quem = html(`<div class="quem" role="dialog" aria-modal="true" aria-labelledby="quem-titulo">
           <img class="quem-logo" src="img/logo.png" alt="Europlay">
           <div class="quem-meio"><h1 id="quem-titulo"></h1><div class="quem-lista"></div>
-            <button class="quem-gerencia" data-gerencia></button></div></div>`);
+            <button class="quem-gerencia" data-gerencia></button>
+            <div class="quem-opcoes"><button data-conta>${ICONE.conta}<span>Conta</span></button><button data-ajuda>${ICONE.ajuda}<span>Central de Ajuda</span></button><button data-sair>${ICONE.sair}<span>Sair do Europlay</span></button></div></div></div>`);
       document.documentElement.classList.add('com-quem');
       const desenha = foco => {
         const l = naTela();
@@ -576,10 +582,54 @@ function comeca(s) {
         if (b) { const p = naTela()[+b.dataset.i]; if (gerenciando) editaPerfil(p, () => desenha(`[data-i="${b.dataset.i}"]`)); else escolhe(p); }
         else if (e.target.closest('[data-novo]')) editaPerfil(null, () => desenha('[data-novo]'));
         else if (e.target.closest('[data-gerencia]')) { gerenciando = !gerenciando; desenha('[data-gerencia]'); }
+        else if (e.target.closest('[data-conta]')) janelaConta();
+        else if (e.target.closest('[data-ajuda]')) janelaAjuda();
+        else if (e.target.closest('[data-sair]')) { if (confirm('Sair do Europlay neste navegador? Para voltar, entre de novo com o seu código.')) sai(s.usuario); }
       });
       quem.fechaComEsc = () => { if (gerenciando) { gerenciando = false; desenha(); } else if (!comeco) fecha(); };
       desenha(`[data-i="${Math.max(0, naTela().findIndex(p => (p.sozinho ? '' : prefixoDe(p.n)) === px))}"]`);
     });
+  }
+
+  /** Janela simples por cima da tela de perfis (Conta e Central de Ajuda). */
+  function janelaInfo(titulo, corpo, foco) {
+    const volta = document.activeElement;
+    janela = html(`<div class="janela-perfil" role="dialog" aria-modal="true" aria-label="${esc(titulo)}"><div class="caixa-perfil caixa-info">
+        <h2>${esc(titulo)}</h2><div class="info-corpo">${corpo}</div>
+        <div class="acoes-perfil"><button type="button" class="bt bt-claro" data-fecha>Fechar</button></div></div></div>`);
+    const fecha = () => { janela.remove(); janela = null; if (volta && volta.focus) volta.focus(); };
+    janela.fecha = fecha;
+    janela.addEventListener('click', e => {
+      if (e.target.closest('[data-fecha]') || e.target === janela) fecha();
+      else if (e.target.closest('[data-recarrega]')) caixa.apaga('lista_' + s.usuario).then(() => location.reload());
+    });
+    ($(foco || '[data-fecha]', janela) || $('[data-fecha]', janela)).focus();
+    return janela;
+  }
+  const linhaInfo = (rotulo, valor) => `<div class="info-linha"><span>${esc(rotulo)}</span><b>${valor}</b></div>`;
+  function janelaConta() {
+    const j = janelaInfo('Conta', linhaInfo('Usuário', esc(s.usuario)) + linhaInfo('Perfis', naTela().length + ' de ' + MAXIMO)
+      + '<div class="info-servidor">' + linhaInfo('Plano', '<i class="info-carrega">carregando…</i>') + '</div>'
+      + '<button type="button" class="bt info-bt" data-recarrega>Atualizar a lista de filmes e canais</button>');
+    api('').then(r => {
+      if (!j.isConnected) return;
+      const u = r && r.user_info, onde = $('.info-servidor', j);
+      if (!u) { onde.innerHTML = linhaInfo('Plano', 'não foi possível consultar agora'); return; }
+      const fim = +u.exp_date ? new Date(u.exp_date * 1000) : null, dias = fim ? Math.ceil((fim - Date.now()) / 864e5) : null;
+      onde.innerHTML = linhaInfo('Situação', u.status === 'Active' ? '<span class="info-ok">Ativo</span>' : esc(u.status || '—'))
+        + linhaInfo('Vence em', fim ? esc(fim.toLocaleDateString('pt-BR')) + (dias >= 0 ? ` <small>(${dias === 1 ? 'falta 1 dia' : 'faltam ' + dias + ' dias'})</small>` : '') : 'sem data de vencimento')
+        + (+u.max_connections ? linhaInfo('Telas ao mesmo tempo', esc(String(u.max_connections))) : '');
+    });
+  }
+  function janelaAjuda() {
+    const p = (t, x) => `<details class="info-duvida"><summary>${esc(t)}</summary><p>${x}</p></details>`;
+    janelaInfo('Central de Ajuda',
+      p('O filme ou canal não abre', 'Espere alguns segundos e tente de novo. Se continuar, abra Conta e toque em “Atualizar a lista de filmes e canais”.')
+      + p('Fica travando ou carregando', 'Confira a sua internet: o ideal é pelo menos 15 Mbps para HD. Feche outros vídeos abertos no mesmo aparelho.')
+      + p('Não acho um filme ou série', 'Use a busca (a lupa no alto). Se não aparecer, ele ainda não está no catálogo: fale com o suporte para pedir.')
+      + p('O que fica salvo no meu perfil', 'Minha lista, o que você assistiu e onde parou. Tudo junta com o app da TV e do celular, no mesmo perfil.')
+      + p('Assistir na TV ou no celular', 'Instale o app Europlay e entre com o mesmo acesso. Os perfis e o que você assistiu aparecem lá também.')
+      + '<p class="info-suporte">Precisa de mais ajuda? Fale com o suporte de quem te vendeu o acesso.</p>', 'summary');
   }
 
   /** Janela para criar um perfil (p = null) ou trocar o avatar de um que já existe. */
@@ -679,6 +729,35 @@ function comeca(s) {
     }
     return {};
   }
+  // Séries: a lista M3U só traz o cartaz em pé. A imagem larga, a sinopse e o trailer vêm do servidor,
+  // pedindo só a categoria da série (o nome da categoria é o mesmo grupo da M3U), e não as 7 mil séries de uma vez.
+  const simples = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\(\d{4}\)|\[[^\]]*\]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  async function api(q) {
+    const base = (lista && lista.base) || credenciais.base;
+    const url = semHttps(`${base}/player_api.php?username=${enc(credenciais.u)}&password=${enc(credenciais.p)}&${q}`);
+    for (let n = 0; n < 5; n++) {
+      try { const r = await fetch(url); if (r.ok) return await r.json(); } catch (e) { /* tenta de novo */ }
+      await new Promise(ok => setTimeout(ok, 350 * (n + 1)));
+    }
+    return null;
+  }
+  let categoriasSeries;
+  const seriesDaCategoria = {};
+  async function infoDaSerie(num) {
+    const s = lista && lista.c.series.find(x => x[3] === num);
+    if (!s) return {};
+    categoriasSeries = categoriasSeries || api('action=get_series_categories').then(l => Array.isArray(l) ? l : (categoriasSeries = null, []));
+    const grupo = simples(lista.c.gruposSeries[s[0]]), cat = (await categoriasSeries).find(c => simples(c.category_name) === grupo);
+    if (!cat) return {};
+    const k = cat.category_id;
+    seriesDaCategoria[k] = seriesDaCategoria[k] || api('action=get_series&category_id=' + enc(k)).then(l => Array.isArray(l) ? l : (delete seriesDaCategoria[k], []));
+    const l = await seriesDaCategoria[k], nome = simples(s[1]);
+    const i = l.find(x => simples(x.name) === nome) || l.find(x => simples(x.title) === nome) || l.find(x => simples(x.name).startsWith(nome + ' '));
+    if (!i) return {};
+    const f = Array.isArray(i.backdrop_path) ? i.backdrop_path[0] : i.backdrop_path;
+    return { fundo: /^https?:/.test(f || '') ? f : '', sinopse: texto(i, 'plot'), elenco: texto(i, 'cast'), direcao: texto(i, 'director'), genero: texto(i, 'genre'),
+      data: texto(i, 'releaseDate', 'release_date'), trailer: texto(i, 'youtube_trailer') };
+  }
   const idYoutube = s => ((s || '').match(/(?:v=|be\/|embed\/|^)([\w-]{11})(?![\w-])/) || [])[1];
 
   // ---------------------------------------------------------------- computador: trailer no destaque, cartaz que cresce e janela do título
@@ -763,6 +842,12 @@ function comeca(s) {
     const area = $('.banner'), a = area && $('[data-assiste]', area), id = a && a.dataset.toca;
     const noBanner = ativa && ativa.ondeBanner;
     if (!noPc() || !area || !id) { if (noBanner) paraVideoPc(); bannerId = ''; return; }
+    // Tela grande: a imagem larga do destaque troca pela de resolução original assim que ela termina de carregar.
+    if (innerWidth * devicePixelRatio > 1400) area.querySelectorAll('img.larga:not([data-hd])').forEach(im => {
+      im.dataset.hd = 1;
+      const hd = im.src.replace(/(image\.tmdb\.org\/t\/p\/)w\d+\//, '$1original/');
+      if (hd !== im.src) { const pre = new Image(); pre.onload = () => { im.src = hd; }; pre.src = hd; }
+    });
     if (noBanner && (id !== bannerId || !bannerVisivel(area) || ocupado())) { paraVideoPc(); area.classList.remove('com-video'); if (id === bannerId) bannerId = 'parou:' + id; return; }
     if (bannerId === 'parou:' + id && bannerVisivel(area) && !ocupado()) bannerId = '';   // voltou: toca de novo
     if (id === bannerId || bannerId === 'parou:' + id || ativa) return;
@@ -918,10 +1003,10 @@ function comeca(s) {
   // ---------------------------------------------------------------- as telas do app
   const carregaScript = src => new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = erro; document.body.appendChild(sc); });
   // Os perfis vêm do banco: espera um pouco mais por eles (na segunda visita já estão guardados aqui).
-  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797955879')).then(() => {
+  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797956345')).then(() => {
     /* global Dados */
     Dados.abre = () => listaPronta.then(l => Dados.monta(l.c));
-    return carregaScript('app.js?v=1797955879');
+    return carregaScript('app.js?v=1797956345');
   }).catch(e => { console.error(e); aviso('Não deu para abrir o Europlay. Recarregue a página.', 1e9); });
 }
 })();
