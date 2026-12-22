@@ -563,8 +563,6 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; -webkit-tap-h
 @media (hover: hover) { .ad-card:hover .ad-quadro { box-shadow: 0 0 0 .150rem var(--verm); transform: scale(1.03); } }
 .ad-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .900rem; }
 .ad-cat { position: relative; display: flex; align-items: flex-end; min-height: 6.500rem; padding: .900rem 1rem; border-radius: .700rem; overflow: hidden; background: var(--painel); }
-.ad-cat img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: brightness(.4); }
-.ad-cat span { position: relative; display: grid; gap: .150rem; }
 .ad-cat small { color: var(--cinza); }
 .ad-cat:focus-visible, .teclas .ad-cat:focus { outline: .200rem solid #fff; }
 .ad-procura { max-width: 36rem; }
@@ -601,3 +599,31 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; -webkit-tap-h
 .ad-cena .ad-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .8s; }
 .ad-cena.vivo .ad-video { opacity: 1; }
 .ad-quadro .ad-img.cheia { object-fit: cover; }
+
+/* Categorias do Adulto: cartões com a foto de uma cena do estúdio (ou cor + sigla enquanto a foto não chega). */
+.ad-cats-cabeca { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+.ad-cats-cabeca p { color: var(--cinza); margin: 0; }
+.ad-cats { grid-template-columns: repeat(auto-fill, minmax(13.500rem, 1fr)); gap: 1rem; }
+.ad-cats.grandes { grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); }
+.ad-cat { aspect-ratio: 16 / 9; min-height: 0; padding: 0; align-items: stretch; isolation: isolate; background: linear-gradient(135deg, hsl(var(--h) 55% 26%), hsl(calc(var(--h) + 40) 60% 12%)); transition: transform .2s, box-shadow .2s; }
+.ad-cat-fundo { position: absolute; inset: 0; z-index: -1; display: grid; place-items: center; overflow: hidden; }
+.ad-cat .ad-cat-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: none; animation: surge .5s; }
+.ad-cat .ad-cat-logo { position: absolute; inset: 18% 25% 32%; width: 50%; height: 50%; object-fit: contain; filter: none; }
+.ad-cat-sigla { font-style: normal; font-weight: 800; font-size: 3.400rem; letter-spacing: .04em; color: rgb(255 255 255 / .16); transform: translateY(-12%); }
+.ad-cat.com-foto .ad-cat-sigla { display: none; }
+.ad-cat::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(transparent 35%, rgb(5 6 10 / .9)); }
+.ad-cat-texto { align-self: end; width: 100%; padding: .800rem .950rem; display: grid; gap: .100rem; }
+.ad-cat-texto b { font-size: 1.050rem; text-shadow: 0 .1rem .5rem rgb(0 0 0 / .7); }
+.ad-cat.grande .ad-cat-texto b { font-size: 1.300rem; }
+.ad-cat.grande .ad-cat-sigla { font-size: 4.500rem; }
+.ad-cat small { color: #d5d8e0; font-size: .820rem; }
+@media (hover: hover) { .ad-cat:hover { transform: scale(1.03); box-shadow: 0 0 0 .150rem var(--verm), 0 .8rem 2rem rgb(0 0 0 / .5); } }
+.ad-cat:focus-visible, .teclas .ad-cat:focus { outline: none; transform: scale(1.04); box-shadow: 0 0 0 .200rem #fff; }
+.ad-quadro .ad-img.cheia { animation: surge .5s; }
+@keyframes surge { from { opacity: 0; } }
+@media (orientation: portrait), (max-width: 699px) {
+  .ad-cats, .ad-cats.grandes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .650rem; }
+  .ad-cat-texto { padding: .550rem .650rem; }
+  .ad-cat-texto b, .ad-cat.grande .ad-cat-texto b { font-size: .920rem; }
+  .ad-cat-sigla, .ad-cat.grande .ad-cat-sigla { font-size: 2.400rem; }
+}

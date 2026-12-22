@@ -800,7 +800,8 @@ const icAd = {
 };
 const tempoAd = (t, segue) => segue ? (t.tipo === 'serie' ? siglaDaParada(t) : resta(t)) : t.det && t.det.dur ? minutos(t.det.dur) : '';
 const capaAd = t => fotosAd()[t.id] || (t.img && t.img !== (jaAdulto && jaAdulto.comum) ? tam(t.img, 342) : '');
-const cartaoAd = (t, segue) => t.tipo === 'canal' ? canal(t) : (c => `<a class="ad-card${c || t.img ? '' : ' sem-foto'}" href="#/titulo/${t.id}"${segue ? ` data-toca="${t.id}"` : ''} aria-label="${segue ? 'Continuar ' : ''}${esc(t.titulo)}"><span class="ad-quadro">${c ? `<img class="ad-img cheia" src="${esc(c)}" alt="" loading="lazy" decoding="async">` : t.img ? `<img class="fundo" src="${esc(tam(t.img, 92))}" alt="" loading="lazy" decoding="async"><img class="ad-img" src="${esc(tam(t.img, 342))}" alt="" loading="lazy" decoding="async">` : `<b>${esc(t.titulo)}</b>`}${quatroK(t) ? '<em class="ad-4k">4K</em>' : ''}${(x => x ? `<em class="ad-tempo">${esc(x)}</em>` : '')(tempoAd(t, segue))}${segue ? barrinha(andamento(t)) : ''}</span><span class="ad-nome">${esc(t.titulo)}</span></a>`)(fotosAd()[t.id]);
+const precisaFoto = t => !fotosAd()[t.id] && (!t.img || t.img === (jaAdulto && jaAdulto.comum));
+const cartaoAd = (t, segue) => t.tipo === 'canal' ? canal(t) : (c => `<a class="ad-card${c || t.img ? '' : ' sem-foto'}" href="#/titulo/${t.id}"${precisaFoto(t) ? ` data-foto="${t.id}"` : ''}${segue ? ` data-toca="${t.id}"` : ''} aria-label="${segue ? 'Continuar ' : ''}${esc(t.titulo)}"><span class="ad-quadro">${c ? `<img class="ad-img cheia" src="${esc(c)}" alt="" loading="lazy" decoding="async">` : t.img ? `<img class="fundo" src="${esc(tam(t.img, 92))}" alt="" loading="lazy" decoding="async"><img class="ad-img" src="${esc(tam(t.img, 342))}" alt="" loading="lazy" decoding="async">` : `<b>${esc(t.titulo)}</b>`}${quatroK(t) ? '<em class="ad-4k">4K</em>' : ''}${(x => x ? `<em class="ad-tempo">${esc(x)}</em>` : '')(tempoAd(t, segue))}${segue ? barrinha(andamento(t)) : ''}</span><span class="ad-nome">${esc(t.titulo)}</span></a>`)(fotosAd()[t.id]);
 const fileiraAd = (nome, l, tudo, segue) => l.length ? `<section class="ad-fileira"><div class="ad-cabeca"><h2>${esc(nome)}</h2>${tudo ? `<a class="ad-todos" href="${tudo}">Ver todos <span aria-hidden="true">›</span></a>` : ''}</div><div class="ad-trilho">${l.map(t => cartaoAd(t, segue)).join('')}</div></section>` : '';
 const gradeAd = l => `<div class="ad-grade">${l.map(t => cartaoAd(t)).join('')}</div>`;
 
@@ -885,7 +886,24 @@ function paginaAdulto(parte = '', n) {
   else if (parte === 'continuar') corpoAd = `<h1 class="ad-titulo">Continuar assistindo</h1>${cont.length ? `<div class="ad-grade">${cont.map(t => cartaoAd(t, true)).join('')}</div>` : '<div class="vazio"><p>O que você começar a ver aqui aparece nesta lista, só dentro da aba Adulto.</p></div>'}`;
   else if (parte === 'favoritos') corpoAd = `<h1 class="ad-titulo">Favoritos</h1>${favs.length ? gradeAd(favs) : '<div class="vazio"><p>Toque em “Minha lista” num vídeo adulto para guardar aqui. Os favoritos adultos ficam só nesta aba.</p></div>'}`;
   else if (parte === '4k') corpoAd = `<h1 class="ad-titulo">4K</h1>${b.k4.length ? '<div class="ad-grade" id="grade-ad"></div>' : '<div class="vazio"><p>Sua lista não tem vídeos adultos em 4K.</p></div>'}`;
-  else if (parte === 'categorias') corpoAd = `<h1 class="ad-titulo">Categorias</h1><div class="ad-cats">${b.grupos.map((g, i) => `<a class="ad-cat" href="#/adulto/grupo/${i}">${(x => x ? `<img src="${esc(x)}" alt="" loading="lazy">` : '')(g.q === 'canal' ? g.l[0].img : (g.l.map(capaAd).find(Boolean) || ''))}<span><b>${esc(g.nome)}</b><small>${quantos(g.l.length, g.q === 'canal' ? 'canal' : 'vídeo', g.q === 'canal' ? 'canais' : 'vídeos')}</small></span></a>`).join('')}</div>`;
+  else if (parte === 'categorias') {
+    const total = b.estudios.reduce((n, g) => n + g.l.length, 0), idx = new Map(b.grupos.map((g, i) => [g, i]));
+    const cor = n => [...n].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+    const sigla = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+    const cat = (g, grande) => {
+      const t = g.q === 'canal' ? null : g.l.find(x => fotosAd()[x.id]) || g.l[0], u = g.q === 'canal' ? g.l[0].img : t && (fotosAd()[t.id] || capaAd(t));
+      return `<a class="ad-cat${grande ? ' grande' : ''}${u ? ' com-foto' : ''}" href="#/adulto/grupo/${idx.get(g)}" style="--h:${cor(g.nome)}"${!u && t ? ` data-foto="${t.id}"` : ''}>
+        <span class="ad-cat-fundo">${u ? `<img class="${g.q === 'canal' ? 'ad-cat-logo' : 'ad-cat-img'}" src="${esc(u)}" alt="" loading="lazy">` : ''}<i class="ad-cat-sigla" aria-hidden="true">${esc(sigla(g.nome))}</i></span>
+        <span class="ad-cat-texto"><b>${esc(g.nome)}</b><small>${quantos(g.l.length, g.q === 'canal' ? 'canal' : 'vídeo', g.q === 'canal' ? 'canais' : 'vídeos')}</small></span></a>`;
+    };
+    const FORA = new Set(['Outros', 'Filmes', 'Filmes adultos']);
+    const top = b.estudios.filter(g => !FORA.has(g.nome)).slice(0, 8), resto = b.estudios.filter(g => !top.includes(g)).sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR'));
+    const canais_ = b.grupos.filter(g => g.q === 'canal');
+    corpoAd = `<div class="ad-cats-cabeca"><h1 class="ad-titulo">Categorias</h1><p>${quantos(b.estudios.length, 'categoria', 'categorias')} · ${quantos(total, 'vídeo', 'vídeos')}</p></div>
+      <section><h2 class="ad-sub">Estúdios mais completos</h2><div class="ad-cats grandes">${top.map(g => cat(g, true)).join('')}</div></section>
+      ${canais_.length ? `<section><h2 class="ad-sub">Canais adultos ao vivo</h2><div class="ad-cats">${canais_.map(g => cat(g)).join('')}</div></section>` : ''}
+      <section><h2 class="ad-sub">Todas de A a Z</h2><div class="ad-cats">${resto.map(g => cat(g)).join('')}</div></section>`;
+  }
   else if (parte === 'grupo') { const g = b.grupos[+n] || b.grupos[0]; grupoAdulto = g.nome; corpoAd = `<h1 class="ad-titulo">${esc(g.nome)}</h1><div class="${g.q === 'canal' ? 'grade canais' : 'ad-grade'}" id="grade-ad"></div>`; }
   else if (parte === 'lancamentos') corpoAd = `<h1 class="ad-titulo">Lançamentos</h1><div class="ad-grade" id="grade-ad"></div>`;
   else {
@@ -913,25 +931,84 @@ function paginaAdulto(parte = '', n) {
   const at = $('.ad-menu [aria-current]');
   if (at) at.parentNode.scrollLeft = at.offsetLeft - innerWidth / 3;
   if (!parte) bannerAdulto(b.destaques);
+  olhaFotos($('.ad-conteudo'));
   if (parte === 'buscar') buscaAdulto();
 }
 
-/** Fotos de cenas tiradas dos próprios vídeos (guardadas no aparelho, as últimas 24). */
+/** Fotos de cenas tiradas dos próprios vídeos (guardadas no aparelho, as últimas 160). */
 let fotosCache = null;
 const fotosAd = () => fotosCache || (fotosCache = (() => { try { return JSON.parse(localStorage.getItem('ep_cenas') || '{}'); } catch (e) { return {}; } })());
-function guardaFoto(t, v, cena) {
+let semFoto = false;   // o servidor não deixa ler a imagem do vídeo: para de tentar nesta visita
+function fotoDoVideo(t, v) {
   try {
-    const w = 400, c = document.createElement('canvas');
+    const w = 360, c = document.createElement('canvas');
     c.width = w; c.height = Math.round(w * (v.videoHeight || 9) / (v.videoWidth || 16));
     c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-    const u = c.toDataURL('image/jpeg', .72), o = fotosAd();
+    const u = c.toDataURL('image/jpeg', .68), o = fotosAd();
     delete o[t.id]; o[t.id] = u;
     const ks = Object.keys(o);
-    while (ks.length > 24) delete o[ks.shift()];
-    try { localStorage.setItem('ep_cenas', JSON.stringify(o)); } catch (e) { /* sem espaço: fica só nesta visita */ }
-    $$('img', cena).forEach(x => x.remove());
-    cena.insertAdjacentHTML('afterbegin', `<img class="ad-foto" src="${u}" alt="">`);
-  } catch (e) { /* o servidor não deixou ler a imagem do vídeo: fica a capa */ }
+    while (ks.length > 160) delete o[ks.shift()];
+    for (let i = 0; i < 3; i++) { try { localStorage.setItem('ep_cenas', JSON.stringify(o)); break; } catch (e) { Object.keys(o).slice(0, 30).forEach(k => delete o[k]); } }
+    return u;
+  } catch (e) { if (e && e.name === 'SecurityError') semFoto = true; return ''; }
+}
+function guardaFoto(t, v, cena) {
+  const u = fotoDoVideo(t, v);
+  if (!u) return;
+  $$('img', cena).forEach(x => x.remove());
+  cena.insertAdjacentHTML('afterbegin', `<img class="ad-foto" src="${u}" alt="">`);
+}
+/** Fila de fotos: um vídeo por vez (a lista limita as conexões) e só do que está na tela. */
+const filaFoto = [];
+let tirando = false;
+function pedeFoto(t, pronto) {
+  const ja = fotosAd()[t.id];
+  if (ja) return pronto(ja);
+  if (semFoto || !querPrevia()) return;
+  filaFoto.push([t, pronto]);
+  proxFoto();
+}
+function proxFoto() {
+  if (tirando || cenaAd || !filaFoto.length || document.hidden) return;
+  const [t, pronto] = filaFoto.shift();
+  if (fotosAd()[t.id]) { pronto(fotosAd()[t.id]); return proxFoto(); }
+  const url = enderecoDe(t);
+  if (!url) return proxFoto();
+  tirando = true;
+  const v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous';
+  let feito = false;
+  const acaba = u => {
+    if (feito) return;
+    feito = true; clearTimeout(limite);
+    v.removeAttribute('src'); v.load();
+    tirando = false;
+    if (u) pronto(u);
+    setTimeout(proxFoto, 120);
+  };
+  const limite = setTimeout(() => acaba(''), 12000);
+  v.addEventListener('loadedmetadata', () => { v.currentTime = isFinite(v.duration) && v.duration > 4 ? v.duration * (.25 + Math.random() * .4) : .5; }, { once: true });
+  v.addEventListener('seeked', () => { const tira = () => acaba(fotoDoVideo(t, v)); if (v.readyState >= 2) tira(); else v.addEventListener('loadeddata', tira, { once: true }); }, { once: true });
+  v.addEventListener('error', () => acaba(''));
+  v.src = url;
+}
+/** Cartões sem foto própria pedem a foto de uma cena quando aparecem na tela. */
+let olhoFoto = null, mudouFoto = null;
+function olhaFotos(raiz) {
+  filaFoto.length = 0;
+  if (olhoFoto) olhoFoto.disconnect();
+  if (mudouFoto) mudouFoto.disconnect();
+  if (!raiz || semFoto) return;
+  olhoFoto = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    const el = e.target, t = porId[el.dataset.foto];
+    olhoFoto.unobserve(el);
+    if (t) pedeFoto(t, u => { if (!el.isConnected) return; const q = $('.ad-quadro, .ad-cat-fundo', el) || el; $$('img', q).forEach(x => x.remove()); q.insertAdjacentHTML('afterbegin', `<img class="${el.matches('.ad-cat') ? 'ad-cat-img' : 'ad-img cheia'}" src="${u}" alt="">`); el.classList.add('com-foto'); });
+  }), { rootMargin: '150px' });
+  const olha = r => $$('[data-foto]', r).forEach(x => olhoFoto.observe(x));
+  olha(raiz);
+  mudouFoto = new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) { if (n.matches('[data-foto]')) olhoFoto.observe(n); olha(n); } })));
+  mudouFoto.observe(raiz, { childList: true, subtree: true });
 }
 /** Trechos do vídeo tocando mudos no destaque, pulando de cena em cena. Um vídeo por vez: a lista limita as conexões. */
 let cenaAd = null;
@@ -941,6 +1018,7 @@ function paraCenaAd() {
   clearInterval(v.pula);
   if (v.parentNode) v.parentNode.classList.remove('vivo');
   v.pause(); v.removeAttribute('src'); v.load(); v.remove();
+  setTimeout(proxFoto, 200);   // a fila de fotos espera o destaque soltar a conexão
 }
 function enderecoDe(t) {
   if (!window.Aparelho || !Aparelho.endereco) return '';
@@ -993,7 +1071,8 @@ function bannerAdulto(l) {
     dd.innerHTML = [quatroK(t) ? '<span class="tec">4K</span>' : '', esc(t.estudio || t.grupo), t.det && t.det.dur ? minutos(t.det.dur) : ''].filter(Boolean).join(' <i>•</i> ');
     bt.href = '#/titulo/' + t.id; bt.dataset.toca = t.id;
     desde = Date.now();
-    espera = setTimeout(() => { if (area.isConnected && giraAdulto === l.indexOf(t)) cenasAd(t, cena); }, 1200);
+    const comeca = () => { if (!area.isConnected || giraAdulto !== l.indexOf(t)) return; if (tirando || filaFoto.length) { espera = setTimeout(comeca, 800); return; } cenasAd(t, cena); };
+    espera = setTimeout(comeca, 1200);
   };
   mostra(Math.min(giraAdulto, l.length - 1));
   // Com trechos tocando, cada destaque fica 24 s; só com a foto, 8 s. Parado com o mouse ou o seletor em cima, não troca.
@@ -1397,6 +1476,7 @@ function rota(volta) {
   volteiAgora = volta;
   tela.onclick = null;
   paraCenaAd();
+  filaFoto.length = 0;
   atual = location.hash || '#/';
   const [, r = '', id, n] = atual.split('/');
   corpo.classList.toggle('sem-topo', r === 'titulo' || r === 'grupo');
