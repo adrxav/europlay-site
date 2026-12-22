@@ -242,6 +242,10 @@ svg.cheio { fill: currentColor; stroke: none; }
 .campo { font: inherit; color: var(--osso); background: var(--painel); border: 1.5px solid var(--cinza); border-radius: .5rem; width: 100%; min-height: 3.100rem; padding: 0 1rem; user-select: text; }
 .campo:focus { border-color: #fff; }
 .campo::placeholder { color: var(--cinza); }
+/* Senha preenchida pelo navegador: mesma cor, fundo e tamanho do campo (o Chrome põe fundo claro e letra pequena até a pessoa clicar). */
+.campo:-webkit-autofill, .campo:-webkit-autofill:hover, .campo:-webkit-autofill:focus { -webkit-text-fill-color: var(--osso); caret-color: var(--osso); -webkit-box-shadow: 0 0 0 100rem var(--painel) inset; box-shadow: 0 0 0 100rem var(--painel) inset; transition: background-color 99999s; }
+.campo:-webkit-autofill::first-line { font-family: inherit; font-size: 1rem; }
+.campo[type=password] { font-size: 1rem; letter-spacing: .12em; }
 #procura { display: block; width: calc(100% - 2 * var(--lado)); max-width: 40rem; margin: 1.100rem var(--lado) 0; }
 .cabeca { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1rem; padding: 0 var(--lado); }
 .cabeca h1 { margin-right: auto; }
