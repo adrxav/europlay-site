@@ -556,7 +556,13 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; -webkit-tap-h
 .ad-quadro b { padding: .800rem; text-align: center; font-size: .950rem; }
 .ad-4k { position: absolute; z-index: 1; top: .500rem; left: .500rem; padding: .100rem .400rem; border-radius: .300rem; background: var(--verm); color: #fff; font-style: normal; font-weight: 800; font-size: .700rem; line-height: 1.4; letter-spacing: .04em; }
 .ad-tempo { position: absolute; z-index: 1; right: .500rem; bottom: .650rem; padding: .100rem .400rem; border-radius: .300rem; background: rgb(0 0 0 / .75); color: #fff; font-style: normal; font-weight: 650; font-size: .750rem; line-height: 1.4; }
-.ad-quadro .progresso { height: .250rem; }
+.ad-quadro .progresso { height: .250rem; z-index: 1; }
+/* Favoritos e Continuar: capa tirada de uma cena do vídeo e trechos tocando com o mouse ou o seletor em cima */
+.ad-quadro canvas, .ad-quadro .ad-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: surge .5s; }
+.ad-quadro .ad-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .6s; }
+.ad-quadro.vivo .ad-video { opacity: 1; }
+.ad-espera { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / .06) 50%, transparent 70%) 0 0 / 250% 100%; animation: brilho 1.6s linear infinite; }
+@keyframes brilho { from { background-position: 150% 0; } to { background-position: -100% 0; } }
 .ad-nome { display: block; margin-top: .450rem; font-size: .900rem; font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ad-card:focus-visible, .teclas .ad-card:focus { outline: none; }
 .ad-card:focus-visible .ad-quadro, .teclas .ad-card:focus .ad-quadro { box-shadow: 0 0 0 .200rem #fff; transform: scale(1.04); }
