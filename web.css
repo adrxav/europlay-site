@@ -297,3 +297,10 @@ html.com-janela { overflow: hidden; }
 .instala ol { margin: .400rem 0 0; padding-left: 1.150rem; font-size: .850rem; line-height: 1.5; color: rgb(244 241 234 / .85); }
 .instala ol strong { color: #fff; font-weight: 700; }
 .instala ol svg { width: 1.100em; height: 1.100em; vertical-align: -.180em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Janela do título, adulto: semelhantes deitados (16:9), com a foto de uma cena quando já existe */
+.jt-grade.ad { grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
+.jt-parecido.ad { aspect-ratio: 16 / 9; }
+.jt-parecido.ad .ad-quadro { position: absolute; inset: 0; aspect-ratio: auto; border-radius: 0; }
+.jt-parecido.ad b { z-index: 1; }
+@media (max-width: 760px) { .jt-grade.ad { grid-template-columns: repeat(2, 1fr); } }

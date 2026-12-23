@@ -231,7 +231,9 @@ function poeBanners(l, lanc, alta) {
     d.className = 'cena';
     d.dataset.cena = t.id;
     d.innerHTML = !deitado() && t.img ? `<img class="pe-cheio" src="${esc(tam(t.img, 780))}" alt="">` : foto(t);
-    cenas.append(d);
+    // Sempre por baixo do vídeo do destaque (site): uma figura nova por cima deixava o trailer tocando escondido, só com o som.
+    const video = $('.trailer-banner', cenas);
+    if (video) cenas.insertBefore(d, video); else cenas.append(d);
     // Só aparece com a figura pronta; a de antes sai depois.
     const img = $('.larga,.em-pe,.pe-cheio', d), entra = () => { d.classList.add('vez'); $$('.cena', cenas).forEach(o => { if (o !== d) { o.classList.remove('vez'); setTimeout(() => o.remove(), 700); } }); pinta(t); };
     if (!img || img.complete) requestAnimationFrame(entra); else { img.onload = entra; setTimeout(entra, 1500); }
@@ -1015,6 +1017,14 @@ const pontoDaCapa = (t, v) => { const s = temposAd()[t.id]; return s && s < v.du
 /** Fila de fotos: um vídeo por vez (a lista limita as conexões) e só do que está na tela. */
 const filaFoto = [];
 let tirando = false;
+/* Um vídeo por vez (a lista limita as conexões): com a janela do título aberta (site) ou a página do título (app),
+   as fotos das capas e os trechos do destaque esperam, e a foto que estava sendo tirada solta a conexão na hora. */
+let pausaJanela = false, pausaRota = false, largaFoto = null, esperaNativa = null;
+const pausaAd = () => pausaJanela || pausaRota;
+function soltaConexao() { pausaJanela = true; paraCenaAd(); apagaCartao(); if (largaFoto) largaFoto(); }
+function retomaAd() { pausaJanela = false; setTimeout(proxFoto, 400); }
+/** No app, o próprio Android tira a foto da cena: não depende da permissão (CORS) do servidor, e a capa vai para o banco. */
+const fotoNativa = () => !!(window.Aparelho && Aparelho.capa);
 function pedeFoto(t, pronto) {
   const ja = fotoDe(t.id);
   if (ja) return pronto(ja);
@@ -1023,7 +1033,7 @@ function pedeFoto(t, pronto) {
   proxFoto();
 }
 function proxFoto() {
-  if (tirando || buscandoNuvem || pedidosNuvem.size || !filaFoto.length || document.hidden) return;
+  if (tirando || pausaAd() || buscandoNuvem || pedidosNuvem.size || !filaFoto.length || document.hidden) return;
   // As capas vêm antes: o destaque que está tocando trechos solta a conexão e volta depois (o cartão com o mouse em cima, não).
   if (cenaAd) { if (!(cartaoVivo && cartaoVivo.contains(cenaAd))) paraCenaAd(); return; }
   const [t, pronto] = filaFoto.shift();
@@ -1031,13 +1041,28 @@ function proxFoto() {
   const url = enderecoDe(t);
   if (!url) return proxFoto();
   tirando = true;
+  if (fotoNativa()) {
+    let pronta = false;
+    const fim = u => {
+      if (pronta) return;
+      pronta = true; clearTimeout(prazo); tirando = false; esperaNativa = null;
+      if (u) { guardaNoAparelho(t.id, u); sobeCapa(t, u); pronto(u); }
+      setTimeout(proxFoto, 120);
+    };
+    const prazo = setTimeout(() => fim(''), 25000);
+    esperaNativa = { id: t.id, fim };
+    const ped = montaPedido(t);
+    try { Aparelho.capa(t.id, t.tipo, JSON.stringify(ped.itens[ped.i]), temposAd()[t.id] || -1); } catch (e) { fim(''); }
+    return;
+  }
   const v = document.createElement('video');
   v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto';
   if (!semCors) v.crossOrigin = 'anonymous';
   let feito = false, tentou = semCors;
+  largaFoto = () => { filaFoto.unshift([t, pronto]); acaba(''); };
   const acaba = u => {
     if (feito) return;
-    feito = true; clearTimeout(limite);
+    feito = true; clearTimeout(limite); largaFoto = null;
     v.removeAttribute('src'); v.load();
     tirando = false;
     if (u) pronto(u);
@@ -1061,8 +1086,7 @@ function olhaFotos(raiz) {
     if (!e.isIntersecting) return;
     const el = e.target, t = porId[el.dataset.foto];
     olhoFoto.unobserve(el);
-    // Sem CORS a foto não fica guardada e seria tirada de novo a cada visita: aí só Favoritos, Continuar e as categorias.
-    if (semCors && !el.dataset.cena && !el.matches('.ad-cat') && !fotoDe(el.dataset.foto)) return;
+    // Primeiro o banco de capas (não usa a conexão da lista); sem ela lá, tira a foto de uma cena (4K e todas as fileiras também).
     if (t) { perguntaNuvem(t); pedeFoto(t, u => { if (!el.isConnected) return; poeFoto($('.ad-quadro, .ad-cat-fundo', el) || el, u, el.matches('.ad-cat') ? 'ad-cat-img' : 'ad-img cheia'); el.classList.add('com-foto'); }); }
   }), { rootMargin: '400px' });
   const olha = r => $$('[data-foto]', r).forEach(x => olhoFoto.observe(x));
@@ -1087,7 +1111,7 @@ function enderecoDe(t) {
 }
 function cenasAd(t, cena) {
   paraCenaAd();
-  if (!querPrevia() || document.hidden || !cena.isConnected) return;
+  if (pausaAd() || !querPrevia() || document.hidden || !cena.isConnected) return;
   const url = enderecoDe(t);
   if (!url) return;
   const v = document.createElement('video');
@@ -1507,6 +1531,7 @@ window.doAparelho = (oque, r) => {
   if (oque === 'tv') { marcaTv(r); return; }
   if (oque === 'detalhe') Dados.chegou(r);
   else if (oque === 'epg') chegouEpg(r);
+  else if (oque === 'capa') { if (esperaNativa && r && esperaNativa.id === r.id) esperaNativa.fim(r.foto || ''); }
   else if (oque === 'recarregou') { if (r) location.reload(); else aviso(''); }
   else if (oque === 'clipe') { if (clipeItem) { if (r === -1) paraClipe(); else clipeItem.classList.toggle('rodando', !!r); } }
   else if (oque === 'previa') { corpo.classList.toggle('previa', !!r && /^#\/titulo\/[^/]+$/.test(atual)); if (!r) { previaChave = ''; corpo.classList.remove('so-filme'); } calma(); }
@@ -1552,6 +1577,7 @@ function poeAdulto(v) { const o = guardado.le('ajustes'); o.adulto = v; guardado
 function menuAdulto() { const a = $('.menu a[href="#/adulto"]'); if (a) a.hidden = !(adulto && T.some(t => t.adulto)); }
 
 function rota(volta) {
+  pausaRota = /^#\/titulo\//.test(location.hash || '');   // a página do título toca o filme: as capas esperam
   adulto = !!guardado.le('ajustes').adulto;   // cada perfil tem o seu
   menuAdulto();
   clearInterval(gira);
@@ -1782,5 +1808,7 @@ addEventListener('keydown', e => {
 })();
 // Para o site (computador): o que a janela do título, o cartaz e o destaque usam.
 window.EuroplayTelas = { titulo: id => porId[id], montaPedido, dados, minutos, barrinha, paradaEm, limpo, favorita, toca,
-  grupo: (tipo, g) => grupos[tipo].get(g) || [], visto: id => visto[id] };
+  grupo: (tipo, g) => grupos[tipo].get(g) || [], visto: id => visto[id], soltaConexao, retomaAd, capaAd, perguntaNuvem,
+  /** Põe nos [data-foto] de raiz as capas que já existem (guardadas ou tiradas nesta visita). */
+  pintaCapas: raiz => $$('[data-foto]', raiz).forEach(a => { const u = fotoDe(a.dataset.foto), q = $('.ad-quadro', a); if (u && q && !$('img, canvas', q)) { poeFoto(q, u, 'ad-img cheia'); a.classList.add('com-foto'); } }) };
 })();

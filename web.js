@@ -83,7 +83,7 @@ const caixa = (() => {
 
 function baixaLista(url, avisa) {
   return new Promise((ok, erro) => {
-    const w = new Worker('lista.js?v=1797979715');
+    const w = new Worker('lista.js?v=1797987272');
     w.onmessage = ({ data }) => {
       if (data.lidos) avisa(data.lidos);
       else { w.terminate(); data.erro ? erro(Error(data.erro)) : ok(data.pronto); }
@@ -510,6 +510,7 @@ function comeca(s) {
     const veio = modo === 'atras' && item && endereco(p.tipo, p.itens[p.i]) === endereco(p.tipo, item);
     pedido = p;
     modo = 'cheio';
+    if (window.EuroplayTelas && EuroplayTelas.soltaConexao) EuroplayTelas.soltaConexao();   // capas e trechos do adulto soltam a conexão da lista
     sala.className = 'cheio';
     sala.hidden = false;
     video.controls = false;
@@ -533,6 +534,7 @@ function comeca(s) {
     guardaPosicao();
     manda();
     para();
+    if (window.EuroplayTelas && EuroplayTelas.retomaAd && !document.documentElement.classList.contains('com-janela')) EuroplayTelas.retomaAd();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     if (history.state && history.state.sala) history.back();
     diz('marcas', resumo());
@@ -1125,6 +1127,7 @@ function comeca(s) {
   }, true);
   async function abreJanela(t) {
     sobre = null; fechaCartao(); paraVideoPc();
+    if (E().soltaConexao) E().soltaConexao();   // um vídeo por vez: as capas do adulto esperam a janela fechar
     const ar = $('.banner'); if (ar) ar.classList.remove('com-video');
     if (!modal) {
       modal = html('<div class="janela-titulo" role="dialog" aria-modal="true"><div class="jt-caixa"></div></div>');
@@ -1137,28 +1140,43 @@ function comeca(s) {
     if (!t.det) { await Dados.detalhe(t); if (modal && modal.dataset.id === t.id) desenhaJanela(t); }
     if (!modal || modal.dataset.id !== t.id) return;
     const c = clipe(t, $('.jt-video', modal), false);
-    if (c) { c.ondeJanela = true; ativa = c; }
+    if (!c) return;
+    c.ondeJanela = true; ativa = c;
+    // A conexão que a capa usava pode demorar um pouco para soltar no servidor: tenta de novo uma vez.
+    c.v.addEventListener('error', () => setTimeout(() => { if (ativa === c && modal && modal.dataset.id === t.id) { c.v.src = c.v.getAttribute('src'); c.v.play().catch(() => {}); } }, 1500), { once: true });
   }
   function fechaJanela(daHistoria) {
     if (!modal) return;
     if (ativa && ativa.ondeJanela) paraVideoPc();
     modal.remove(); modal = null;
     document.documentElement.classList.remove('com-janela');
+    if (E().retomaAd && !tocando()) E().retomaAd();
     if (bannerId.startsWith('parou:')) bannerId = bannerId.slice(6) === bannerId ? '' : 'parou:' + bannerId.slice(6);
     if (!daHistoria && history.state && history.state.janela) history.back();
   }
   addEventListener('popstate', () => { if (modal && !(history.state && history.state.janela) && !tocando()) fechaJanela(true); });
   let tempJanela = {};
+  /** Adulto: os da mesma categoria com mais palavras do nome em comum (a mesma série de cenas, o mesmo estúdio), os com capa antes. */
+  function adultosParecidos(t) {
+    const pal = x => new Set(x.titulo.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(w => w.length > 2 && !/^(xxx|cena|vol|com|the|and|2160p|1080p|720p)$/.test(w)));
+    const minhas = pal(t), capa = x => E().capaAd && E().capaAd(x) ? 1 : 0;
+    return E().grupo(t.tipo, t.grupo).filter(x => x !== t && x.adulto)
+      .map(x => { let n = 0; pal(x).forEach(w => { if (minhas.has(w)) n++; }); return { x, n: n * 2 + capa(x) }; })
+      .sort((a, b) => b.n - a.n).slice(0, 12).map(o => o.x);
+  }
+  const cartaoParecidoAd = x => { const c = E().capaAd ? E().capaAd(x) : '';
+    return `<a href="#/titulo/${x.id}" class="jt-parecido ad" data-foto="${x.id}"><span class="ad-quadro">${c ? `<img class="ad-img cheia" src="${esc(c)}" alt="" loading="lazy">` : ''}</span><b>${esc(x.titulo)}</b></a>`; };
   function desenhaJanela(t) {
     const d = t.det || {}, serie = t.tipo === 'serie', eps = d.episodios || [], parada = serie ? E().paradaEm(t) : null;
     const temps = [...new Set(eps.map(x => x.temp))], tAberta = tempJanela[t.id] != null && temps.includes(tempJanela[t.id]) ? tempJanela[t.id] : parada ? parada.temp : temps[0];
     const continua = serie ? !!parada : !!(E().visto(t.id) && E().visto(t.id).seg);
-    const parecidos = E().grupo(t.tipo, t.grupo).filter(x => x !== t && E().limpo(x) && x.img).slice(0, 12);
+    const parecidos = t.adulto ? adultosParecidos(t) : E().grupo(t.tipo, t.grupo).filter(x => x !== t && E().limpo(x) && x.img).slice(0, 12);
     const linha = (rot, v) => v ? `<p><span>${rot}:</span> ${esc(v)}</p>` : '';
-    const fundo = d.fundo ? Dados.tam(d.fundo, 1280) : t.img ? Dados.tam(t.img, 500) : '';
+    const capaAd = t.adulto && E().capaAd ? E().capaAd(t) : '';
+    const fundo = d.fundo ? Dados.tam(d.fundo, 1280) : capaAd || (t.img && !t.adulto ? Dados.tam(t.img, 500) : '');
     modal.dataset.id = t.id;
     $('.jt-caixa', modal).innerHTML = `<button class="redondo jt-fecha" data-fecha-pc aria-label="Fechar">${ICO.fecha}</button>
-      <div class="jt-midia"><img class="jt-fundo ${d.fundo ? '' : 'em-pe-pc'}" src="${esc(fundo)}" alt=""><div class="jt-video"></div>
+      <div class="jt-midia"><img class="jt-fundo ${d.fundo || capaAd ? '' : 'em-pe-pc'}" src="${esc(fundo)}" alt=""><div class="jt-video"></div>
         <div class="jt-topo"><h2 class="forte jt-nome${t.adulto || t.titulo.length > 38 ? ' pequeno' : ''}">${esc(t.titulo)}</h2>
           <div class="jt-acoes"><button class="bt jt-assistir" data-assistir-pc>${ICO.play}<span>${continua ? 'Continuar' : 'Assistir'}</span></button>
             <button class="redondo" data-lista-pc="${t.id}" aria-pressed="${naLista(t)}" aria-label="Minha lista">${naLista(t) ? ICO.feito : ICO.mais}</button>
@@ -1171,7 +1189,9 @@ function comeca(s) {
         ${eps.map((x, i) => x.temp !== tAberta ? '' : `<button class="jt-ep ${x === parada ? 'agora' : ''}" data-toca="${t.id}" data-ep="${i}"><span class="jt-num">${x.num}</span>
           <span class="jt-foto">${x.img ? `<img src="${esc(Dados.tam(x.img, 342))}" alt="" loading="lazy">` : ''}${x.pro ? E().barrinha(x.pro) : ''}</span>
           <span class="jt-ep-txt"><b>${esc(x.t.replace(/^.*?\bS\d+\s*E\d+\s*-?\s*/i, '') || 'Episódio ' + x.num)}</b>${x.dur ? `<small>${E().minutos(x.dur)}</small>` : ''}${x.sinopse ? `<span>${esc(x.sinopse)}</span>` : ''}</span></button>`).join('')}</section>` : ''}
-      ${parecidos.length ? `<section class="jt-parecidos"><h3>Títulos semelhantes</h3><div class="jt-grade">${parecidos.map(x => `<a href="#/titulo/${x.id}" class="jt-parecido"><img src="${esc(Dados.tam(x.img, 342))}" alt="" loading="lazy"><b>${esc(x.titulo)}</b></a>`).join('')}</div></section>` : ''}`;
+      ${parecidos.length ? `<section class="jt-parecidos"><h3>Títulos semelhantes</h3><div class="jt-grade${t.adulto ? ' ad' : ''}">${parecidos.map(x => t.adulto ? cartaoParecidoAd(x) : `<a href="#/titulo/${x.id}" class="jt-parecido"><img src="${esc(Dados.tam(x.img, 342))}" alt="" loading="lazy"><b>${esc(x.titulo)}</b></a>`).join('')}</div></section>` : ''}`;
+    if (t.adulto && E().pintaCapas) E().pintaCapas(modal);
+    if (t.adulto && E().perguntaNuvem) parecidos.forEach(x => E().perguntaNuvem(x));   // capas que faltam vêm do banco quando chegam
     const sel = $('.jt-temp', modal);
     if (sel) sel.onchange = () => { tempJanela[t.id] = +sel.value; const v = ativa && ativa.ondeJanela ? ativa : null; const vid = v && v.v; if (vid) vid.remove(); desenhaJanela(t); if (vid) { $('.jt-video', modal).append(vid); $('.jt-video', modal).classList.add('vivo'); } };
     $('[data-assistir-pc]', modal).onclick = () => {
@@ -1186,10 +1206,10 @@ function comeca(s) {
   // ---------------------------------------------------------------- as telas do app
   const carregaScript = src => new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = erro; document.body.appendChild(sc); });
   // Os perfis vêm do banco: espera um pouco mais por eles (na segunda visita já estão guardados aqui).
-  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797979715')).then(() => {
+  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797987272')).then(() => {
     /* global Dados */
     Dados.abre = () => listaPronta.then(l => Dados.monta(l.c));
-    return carregaScript('app.js?v=1797979715');
+    return carregaScript('app.js?v=1797987272');
   }).catch(e => { console.error(e); aviso('Não deu para abrir o Europlay. Recarregue a página.', 1e9); });
 }
 })();
