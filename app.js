@@ -1484,7 +1484,7 @@ let tocado = null;
 /** O que o player precisa saber. null: a série não tem episódios (ou ainda não chegaram). */
 function montaPedido(t, qual) {
   const um = o => ({ n: o.titulo, nome: o.nome, id: o.num, x: o.ext, u: o.url }), fala = guardado.le('idioma'), d = t.det || {};
-  const p = { tipo: t.tipo, nome: t.nome, grupo: t.grupo, adulto: t.adulto, i: 0, pos: 0, sinopse: d.sinopse || '', tmdb: d.tmdb || '', audio: fala.audio || 'pt', legenda: fala.legenda || 'pt' };
+  const p = { tipo: t.tipo, nome: t.nome, grupo: t.grupo, adulto: t.adulto, id: t.id, naLista: !!(t.tipo === 'canal' ? canaisFav[t.id] : lista[t.id]), i: 0, pos: 0, sinopse: d.sinopse || '', tmdb: d.tmdb || '', audio: fala.audio || 'pt', legenda: fala.legenda || 'pt' };
   if (t.tipo === 'canal') {
     // O player troca de canal sozinho: leva os vizinhos do mesmo grupo.
     const g = grupos.canal.get(t.grupo) || [t], onde = Math.max(0, g.indexOf(t)), de = Math.max(0, onde - 250);
@@ -1531,6 +1531,7 @@ window.doAparelho = (oque, r) => {
   if (oque === 'tv') { marcaTv(r); return; }
   if (oque === 'detalhe') Dados.chegou(r);
   else if (oque === 'epg') chegouEpg(r);
+  else if (oque === 'favorito') { const t = r && porId[r.id]; if (t) { favorita(t, !!r.sim); $$(`[data-lista="${t.id}"], [data-lista-pc="${t.id}"]`).forEach(b => b.setAttribute('aria-pressed', !!r.sim)); } }   // o + do player do app
   else if (oque === 'capa') { if (esperaNativa && r && esperaNativa.id === r.id) esperaNativa.fim(r.foto || ''); }
   else if (oque === 'recarregou') { if (r) location.reload(); else aviso(''); }
   else if (oque === 'clipe') { if (clipeItem) { if (r === -1) paraClipe(); else clipeItem.classList.toggle('rodando', !!r); } }

@@ -83,7 +83,7 @@ const caixa = (() => {
 
 function baixaLista(url, avisa) {
   return new Promise((ok, erro) => {
-    const w = new Worker('lista.js?v=1797987272');
+    const w = new Worker('lista.js?v=1797996654');
     w.onmessage = ({ data }) => {
       if (data.lidos) avisa(data.lidos);
       else { w.terminate(); data.erro ? erro(Error(data.erro)) : ok(data.pronto); }
@@ -293,7 +293,9 @@ function comeca(s) {
   // ---------------------------------------------------------------- vídeo
   // O mesmo player do app: voltar e "desde o início" no alto, o nome à direita; embaixo pausa, tempo, barra e os botões.
   const T = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const favoritoSala = () => pedido && pedido.naLista ? 'Tirar da lista' : pedido && pedido.adulto ? 'Guardar nos favoritos' : 'Guardar na minha lista';
   const IS = {
+    somar: T('M12 5v14M5 12h14'), feito: T('M5 12.5l4.5 4.5L19 7.5'),
     volta: T('M19 12H5M11 6l-6 6 6 6'), inicio: T('M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4'),
     pausa: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.2v14H7zM13.8 5H17v14h-3.2z" fill="currentColor"/></svg>',
     toca: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>',
@@ -349,6 +351,7 @@ function comeca(s) {
     sala.classList.toggle('vivo', vivo);
     $('.fila-sala').innerHTML = (serie && pedido.i < pedido.itens.length - 1 ? `<button class="pilula-sala" data-sala="1">${IS.proximo}<span>Próximo episódio</span></button>` : '')
       + (pedido.itens.length > 1 ? `<button class="pilula-sala" data-sala="lista">${IS.lista}<span>${vivo ? 'Canais' : 'Episódios'}</span></button>` : '')
+      + (pedido.id && window.EuroplayTelas && EuroplayTelas.titulo(pedido.id) ? `<button class="pilula-sala so-icone" data-sala="favorito" aria-pressed="${!!pedido.naLista}" aria-label="${favoritoSala()}">${pedido.naLista ? IS.feito : IS.somar}</button>` : '')
       + `<button class="pilula-sala so-icone" data-sala="som" aria-label="Som">${video.muted ? IS.mudo : IS.som}</button><input class="volume-sala" type="range" min="0" max="100" value="${Math.round(video.volume * 100)}" aria-label="Volume">`
       + `<button class="pilula-sala so-icone" data-sala="opcoes" aria-label="Opções do vídeo">${IS.ajuste}</button>`
       + `<button class="pilula-sala so-icone" data-sala="cheia" aria-label="Tela cheia">${IS.cheia}</button>`;
@@ -597,6 +600,16 @@ function comeca(s) {
     else if (o === 'lista' || o === 'opcoes') painelSala($('.painel-sala').hidden ? o : null);
     else if (o === 'fechapainel') painelSala();
     else if (o === 'som') video.muted = !video.muted;
+    else if (o === 'favorito') {
+      // Mesmo lugar do + da janela: filmes e séries em Minha lista; adulto só nos Favoritos do adulto.
+      const t = EuroplayTelas.titulo(pedido.id), sim = !pedido.naLista;
+      if (!t) return;
+      EuroplayTelas.favorita(t, sim);
+      pedido.naLista = sim;
+      b.innerHTML = sim ? IS.feito : IS.somar; b.setAttribute('aria-pressed', sim); b.setAttribute('aria-label', favoritoSala());
+      document.querySelectorAll(`[data-lista-pc="${t.id}"], [data-lista="${t.id}"]`).forEach(x => x.setAttribute('aria-pressed', sim));
+      aviso(sim ? (t.adulto ? 'Guardado nos favoritos do adulto' : 'Guardado na sua lista') : (t.adulto ? 'Tirado dos favoritos do adulto' : 'Tirado da sua lista'));
+    }
     else if (o === 'cheia') telaCheia();
     else if (o === 'tv') transmite();
     else proximo(+o);
@@ -1206,10 +1219,10 @@ function comeca(s) {
   // ---------------------------------------------------------------- as telas do app
   const carregaScript = src => new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = erro; document.body.appendChild(sc); });
   // Os perfis vêm do banco: espera um pouco mais por eles (na segunda visita já estão guardados aqui).
-  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797987272')).then(() => {
+  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1797996654')).then(() => {
     /* global Dados */
     Dados.abre = () => listaPronta.then(l => Dados.monta(l.c));
-    return carregaScript('app.js?v=1797987272');
+    return carregaScript('app.js?v=1797996654');
   }).catch(e => { console.error(e); aviso('Não deu para abrir o Europlay. Recarregue a página.', 1e9); });
 }
 })();
