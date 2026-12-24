@@ -304,3 +304,11 @@ html.com-janela { overflow: hidden; }
 .jt-parecido.ad .ad-quadro { position: absolute; inset: 0; aspect-ratio: auto; border-radius: 0; }
 .jt-parecido.ad b { z-index: 1; }
 @media (max-width: 760px) { .jt-grade.ad { grid-template-columns: repeat(2, 1fr); } }
+
+/* Celular deitado (iPhone pelo Safari, salvo na tela de início): o destaque tem pouca altura e o título
+   grande passava por cima, cortado no alto. Letra menor, no máximo 3 linhas, e sinopse em 2. */
+@media (orientation: landscape) and (max-height: 520px) and (hover: none) and (pointer: coarse) {
+  .banner h1 { font-size: min(2.600rem, calc(26rem / var(--n))); line-height: 1.04; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; padding-top: .08em; }
+  .banner .sinopse { -webkit-line-clamp: 2; margin-top: .3rem; }
+  .banner .texto { padding-bottom: 1.2rem; }
+}
