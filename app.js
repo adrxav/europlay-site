@@ -157,7 +157,7 @@ function aviso(texto, fica) {
 /** Sai do que o servidor informa: quando o título entrou na lista, o ano e a nota. Ele não informa quantas pessoas viram. */
 const achadas = {};
 function escolhas(tipos) {
-  const chave = tipos.join();
+  const chave = tipos.join() + '|' + T.length;   // a lista atualizada pelo servidor muda a conta
   if (achadas[chave]) return achadas[chave];
   const ano = new Date().getFullYear(), l = T.filter(t => t.img && !t.adulto && tipos.includes(t.tipo));
   const datas = Float64Array.from(l, t => t.quando).sort(), corte = datas[Math.max(0, datas.length - 500)] || 0;
@@ -166,7 +166,19 @@ function escolhas(tipos) {
   const ja = new Set();   // a mesma obra costuma vir dublada, legendada e em 4K
   novos = novos.filter(t => { const n = Dados.simples(t.titulo).replace(/\b(4k|hd|fhd|uhd|dublado|legendado)\b/g, '').trim(); return !ja.has(n) && ja.add(n); });
   const lanc = novos.filter(t => +t.ano >= ano - 1), semAno = novos.filter(t => !t.ano);
-  const lancamentos = (lanc.length >= 6 ? lanc : lanc.concat(semAno)).slice(0, 24);
+  // Lançamentos: os mesmos das categorias "Lançamentos" do servidor, que ele troca todo dia.
+  // Os mais novos na lista primeiro; sem categoria assim no servidor, vale a conta por ano e data.
+  const doServidor = [], visto2 = new Set();
+  for (const q of tipos) for (const [nome, g] of grupos[q] || []) {
+    if (!/lan.{0,3}amento|estreia/.test(Dados.simples(nome))) continue;   // o servidor manda "LANÇAMENTOS" com o Ç quebrado
+    for (const t of g) {
+      if (!t.img || t.adulto) continue;
+      const n = Dados.simples(t.titulo).replace(/\b(4k|hd|fhd|uhd|dublado|legendado)\b/g, '').trim();
+      if (!visto2.has(n)) { visto2.add(n); doServidor.push(t); }
+    }
+  }
+  doServidor.sort((a, b) => (b.quando || 0) - (a.quando || 0));
+  const lancamentos = (doServidor.length ? doServidor : lanc.length >= 6 ? lanc : lanc.concat(semAno)).slice(0, 40);
   const alta = novos.filter(t => t.nota >= 6 && t.nota < 9.7).sort((a, b) => b.nota - a.nota).slice(0, 24);
   return achadas[chave] = { novos: novos.slice(0, 24), lancamentos, alta };
 }
@@ -252,25 +264,63 @@ function poeBanners(l, lanc, alta) {
       .filter(Boolean).map((x, i) => `<span class="${i ? '' : 'cor'}">${x}</span>`).join('');
   };
   const pede = t => t.det ? Promise.resolve(t.det) : Dados.detalhe(t);
-  const mostra = n => {
+  /* Deitado (TV, PC): só entra no destaque quem tem figura larga de verdade. Cartaz em pé esticado
+     e desfocado no fundo fica feio; esse título continua nas fileiras, só não vira destaque. */
+  const larga = t => t.fundoOk !== undefined ? Promise.resolve(t.fundoOk) : pede(t).then(d => new Promise(ok => {
+    if (!d || !d.fundo) return ok(t.fundoOk = false);
+    const i = new Image();
+    i.onload = () => ok(t.fundoOk = i.naturalWidth >= i.naturalHeight * 1.3);
+    i.onerror = () => ok(t.fundoOk = false);
+    i.src = tam(d.fundo, 300);   // só para saber o formato: a pequena basta e não pesa
+  }));
+  const mostra = (n, pulos = 0) => {
     vez = (n + l.length) % l.length;
     desde = Date.now();
-    const t = l[vez], tinha = !!t.det;
-    escreve(t);
-    const pe = !deitado() && t.img;   // no celular em pé o cartaz já basta, sem esperar a figura larga
-    if (tinha || pe) cena(t);
+    paraClipeBanner();
+    const t = l[vez], tinha = !!t.det, pe = !deitado() && t.img;   // no celular em pé o cartaz já basta, sem esperar a figura larga
+    const confere = !pe && pulos < l.length;
+    if (!confere || t.fundoOk) { escreve(t); if (tinha || pe) cena(t); }
+    else if (t.fundoOk === false) return mostra(vez + 1, pulos + 1);
+    else escreve(t);   // o texto já aparece enquanto confere a figura
     // A sinopse e a figura larga só são pedidas para o banner que está à mostra e o que vem em seguida.
-    pede(t).then(d => {
+    (confere ? larga(t) : pede(t)).then(() => {
+      const d = t.det;
       if (!area.isConnected || l[vez] !== t) return;
-      if (!tinha) { escreve(t); if (!pe) cena(t); }
+      if (confere && !t.fundoOk) return mostra(vez + 1, pulos + 1);
+      if (!tinha || confere) { escreve(t); if (!pe && !$('.cena.vez[data-cena="' + t.id + '"]', cenas)) cena(t); }
+      clipeBanner(t, vez);
       if (d && d.fundo && !vitrine.some(v => v.f === d.fundo)) {
         vitrine.unshift({ t: t.titulo, f: d.fundo, c: t.img || '', g: [t.tipo === 'serie' ? 'Série' : 'Filme', genero(t), t.ano].filter(Boolean).join('  •  ') });
         Aparelho.vitrine(JSON.stringify(vitrine.slice(0, 6)));
       }
       const outro = l[(vez + 1) % l.length];
-      if (outro !== t) setTimeout(() => { if (area.isConnected) pede(outro).then(x => { if (x && x.fundo) new Image().src = tam(x.fundo, 1280); }); }, 1500);
+      if (outro !== t) setTimeout(() => { if (area.isConnected) (deitado() ? larga(outro) : pede(outro).then(x => { if (x && x.fundo) new Image().src = tam(x.fundo, 1280); })); }, 1500);
     });
   };
+  /* No app, deitado: um destaque sim, outro não, toca trechos do próprio filme (ou série) atrás do texto,
+     do mesmo jeito que o cartão em foco. Segura a troca por até 34 s; descer para as fileiras para o vídeo. */
+  let relogioBanner, fimBanner;
+  function paraClipeBanner() {
+    clearTimeout(relogioBanner); clearTimeout(fimBanner);
+    if (clipeItem === area) { paraClipe(); window.seguraBanner = false; }
+  }
+  function clipeBanner(t, n) {
+    clearTimeout(relogioBanner);
+    if (n % 2 || !deitado() || t.tipo === 'canal' || !querPrevia() || !window.Aparelho || !Aparelho.clipe || Aparelho.somPrevia) return;   // no site o destaque tem o próprio vídeo (web.js)
+    relogioBanner = setTimeout(() => {
+      if (!area.isConnected || l[vez] !== t || clipeItem || document.hidden || scrollY > innerHeight / 4) return;
+      if (document.activeElement && document.activeElement.closest('.fileira')) return;
+      const p = montaPedido(t);
+      if (!p) return;
+      const q = area.getBoundingClientRect(), r = devicePixelRatio || 1;
+      clipeItem = area;
+      window.seguraBanner = true;
+      furo(q);
+      corpo.classList.add('clipe');
+      Aparelho.clipe(JSON.stringify({ tipo: t.tipo, dur: t.tipo === 'filme' && t.det && t.det.dur || 0, item: p.itens[p.i], x: Math.round(q.left * r), y: Math.round(q.top * r), w: Math.round(q.width * r), h: Math.round(q.height * r) }));
+      fimBanner = setTimeout(() => { if (clipeItem === area) { paraClipe(); window.seguraBanner = false; desde = 0; } }, 34000);
+    }, 1500);
+  }
   trocaBanner = passo => { if (l.length > 1) mostra(vez + passo); };
   mostra(0);
   let x0 = null;
@@ -333,6 +383,8 @@ function marcaClipe(i) {
   relogioClipe = setTimeout(async () => {
     if (!i.classList.contains('larga') || document.hidden) return;
     if (t.tipo === 'serie' && !t.det) { await Dados.detalhe(t); if (!i.classList.contains('larga') || clipeItem) return; }
+    // Filme: a duração da ficha deixa o vídeo abrir direto no trecho (bem mais rápido); no máximo 1,5 s esperando.
+    if (t.tipo === 'filme' && !t.det) { await Promise.race([Dados.detalhe(t), new Promise(ok => setTimeout(ok, 1500))]); if (!i.classList.contains('larga') || clipeItem) return; }
     const p = montaPedido(t);
     if (!p || !i.isConnected) return;
     const q = $('.quadro', i).getBoundingClientRect(), r = devicePixelRatio || 1;
@@ -340,8 +392,8 @@ function marcaClipe(i) {
     clipeItem = i;
     furo(q);
     corpo.classList.add('clipe');
-    Aparelho.clipe(JSON.stringify({ tipo: t.tipo, item: p.itens[p.i], x: Math.round(q.left * r), y: Math.round(q.top * r), w: Math.round(q.width * r), h: Math.round(q.height * r) }));
-  }, 1500);
+    Aparelho.clipe(JSON.stringify({ tipo: t.tipo, dur: t.tipo === 'filme' && t.det && t.det.dur || 0, item: p.itens[p.i], x: Math.round(q.left * r), y: Math.round(q.top * r), w: Math.round(q.width * r), h: Math.round(q.height * r) }));
+  }, 700);
 }
 function furo(q) {
   let f = $('#furo');
@@ -352,6 +404,7 @@ function furo(q) {
 function paraClipe() {
   clearTimeout(relogioClipe);
   if (!clipeItem) return;
+  if (clipeItem.matches('.banner')) window.seguraBanner = false;
   clipeItem.classList.remove('rodando');
   clipeItem = null;
   corpo.classList.remove('clipe');

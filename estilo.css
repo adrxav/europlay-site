@@ -133,6 +133,8 @@ svg.cheio { fill: currentColor; stroke: none; }
 .item .quadro img { transition: opacity .45s; }
 .clipe .item.larga .quadro { background: none; }
 .item.rodando .quadro img { opacity: 0; }
+.clipe .banner { background: none; }
+.banner.rodando .cena { opacity: 0 !important; transition: opacity .8s; }
 .teclas .item.larga .cena::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 45%, rgb(10 12 18 / .85)); }
 .teclas .item.larga b { display: block; right: 40%; font-size: min(1.900rem, calc(17rem / var(--n))); }
 .teclas .item small { display: none; }
