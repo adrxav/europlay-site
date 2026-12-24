@@ -93,7 +93,7 @@ const selos = t => { const d = t.det || {}; return [d.alt >= 2000 ? '4K' : d.alt
 const tam = Dados.tam;
 /** w: largura da imagem larga (1280 no banner e na página do título, 780 nos cartões). O fundo desfocado vem de uma bem pequena. */
 const foto = (t, extra = '', w = 1280) => t.det && t.det.fundo ? `<img class="larga" data-de="${t.id}" src="${esc(tam(t.det.fundo, w))}" alt="" decoding="async" ${extra}>`
-  : t.img ? `<img class="fundo" src="${esc(tam(t.img, 92))}" alt="" decoding="async" ${extra}><img class="em-pe" src="${esc(tam(t.img, w > 780 ? 500 : 342))}" alt="" decoding="async" ${extra}>` : '';
+  : t.img ? `<img class="fundo" src="${esc(tam(t.img, 342))}" alt="" decoding="async" ${extra}><img class="em-pe" src="${esc(tam(t.img, w > 780 ? 500 : 342))}" alt="" decoding="async" ${extra}>` : '';
 const cartaz = t => t.tipo === 'canal' ? canal(t) : `<a class="cartaz da-lista ${t.img ? '' : 'sem-foto'}" href="#/titulo/${t.id}" aria-label="${esc(t.titulo)}">
   ${t.img ? `<img src="${esc(tam(t.img, 342))}" alt="" loading="lazy" decoding="async">` : ''}<b class="forte" ${maior(t.titulo)}>${esc(t.titulo)}</b></a>`;
 const canal = t => `<a class="canal ${t.img ? '' : 'sem-foto'}" href="#/aovivo" data-toca="${t.id}"><span class="quadro">${t.img ? `<img src="${esc(t.img)}" alt="" loading="lazy">` : ''}<b class="forte" ${maior(t.titulo)}>${esc(t.titulo)}</b>${canaisFav[t.id] ? ic.estrela : ''}</span><span class="nome">${esc(t.titulo)}</span></a>`;
@@ -235,6 +235,7 @@ function inicio(pagina) {
 
 let trocaBanner = null;
 const vitrine = [];
+let ordemCena = 0;
 function poeBanners(l, lanc, alta) {
   const area = $('.banner'), cenas = $('.cenas', area), h1 = $('h1', area), assiste = $('[data-assiste]', area);
   let vez = -1, desde = 0;
@@ -242,12 +243,20 @@ function poeBanners(l, lanc, alta) {
     const d = document.createElement('div');
     d.className = 'cena';
     d.dataset.cena = t.id;
+    d.dataset.n = ++ordemCena;
     d.innerHTML = !deitado() && t.img ? `<img class="pe-cheio" src="${esc(tam(t.img, 780))}" alt="">` : foto(t);
     // Sempre por baixo do vídeo do destaque (site): uma figura nova por cima deixava o trailer tocando escondido, só com o som.
     const video = $('.trailer-banner', cenas);
     if (video) cenas.insertBefore(d, video); else cenas.append(d);
     // Só aparece com a figura pronta; a de antes sai depois.
-    const img = $('.larga,.em-pe,.pe-cheio', d), entra = () => { d.classList.add('vez'); $$('.cena', cenas).forEach(o => { if (o !== d) { o.classList.remove('vez'); setTimeout(() => o.remove(), 700); } }); pinta(t); };
+    const img = $('.larga,.em-pe,.pe-cheio', d), entra = () => {
+      if (!d.isConnected || d.classList.contains('vez')) return;
+      // Só as figuras de antes saem: uma mais nova que ainda está carregando fica (antes, as duas se apagavam e o destaque ficava preto).
+      if ($$('.cena', cenas).some(o => +o.dataset.n > +d.dataset.n && o.classList.contains('vez'))) { d.remove(); return; }
+      d.classList.add('vez');
+      $$('.cena', cenas).forEach(o => { if (+o.dataset.n < +d.dataset.n) { o.classList.remove('vez'); setTimeout(() => o.remove(), 700); } });
+      pinta(t);
+    };
     if (!img || img.complete) requestAnimationFrame(entra); else { img.onload = entra; setTimeout(entra, 1500); }
   };
   const escreve = t => {
@@ -287,7 +296,7 @@ function poeBanners(l, lanc, alta) {
       const d = t.det;
       if (!area.isConnected || l[vez] !== t) return;
       if (confere && !t.fundoOk) return mostra(vez + 1, pulos + 1);
-      if (!tinha || confere) { escreve(t); if (!pe && !$('.cena.vez[data-cena="' + t.id + '"]', cenas)) cena(t); }
+      if (!tinha || confere) { escreve(t); if (!pe && !$('.cena[data-cena="' + t.id + '"]', cenas)) cena(t); }
       clipeBanner(t, vez);
       if (d && d.fundo && !vitrine.some(v => v.f === d.fundo)) {
         vitrine.unshift({ t: t.titulo, f: d.fundo, c: t.img || '', g: [t.tipo === 'serie' ? 'Série' : 'Filme', genero(t), t.ano].filter(Boolean).join('  •  ') });
@@ -370,7 +379,18 @@ function acende(i, jaLa) {
   trilho.scrollTo({ left: n * ($('.quadro', i).offsetHeight * 2 / 3 + vao), behavior: jeito });
   scrollTo({ top: f.getBoundingClientRect().top + scrollY - $('.topo').offsetHeight, behavior: jeito });
   marcaClipe(i);
+  // A ficha e a figura larga dos vizinhos chegam antes do foco: o cartão já cresce com a figura certa.
+  clearTimeout(relogioVizinhos);
+  relogioVizinhos = setTimeout(() => {
+    if (!i.classList.contains('larga')) return;
+    const p = i.previousElementSibling, n = i.nextElementSibling;
+    for (const v of [n, p, n && n.nextElementSibling]) {
+      const o = v && porId[v.dataset.id];
+      if (o && o.tipo !== 'canal') Dados.detalhe(o).then(d => { if (d && d.fundo) new Image().src = tam(d.fundo, 780); });
+    }
+  }, 450);
 }
+let relogioVizinhos;
 
 // ------------------------------------------------------------------ trechos no cartão em foco
 /** Parado um instante num cartão, trechos do filme (ou da série) tocam dentro dele, pulando de uma parte para outra.

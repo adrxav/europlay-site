@@ -83,7 +83,7 @@ const caixa = (() => {
 
 function baixaLista(url, avisa) {
   return new Promise((ok, erro) => {
-    const w = new Worker('lista.js?v=1798089263');
+    const w = new Worker('lista.js?v=1798115497');
     w.onmessage = ({ data }) => {
       if (data.lidos) avisa(data.lidos);
       else { w.terminate(); data.erro ? erro(Error(data.erro)) : ok(data.pronto); }
@@ -965,7 +965,11 @@ function comeca(s) {
       if (aleatorio && isFinite(v.duration) && v.duration > 240) v.currentTime = Math.floor(v.duration * (0.12 + Math.random() * 0.6));
       else if (!aleatorio && p.pos > 5) v.currentTime = p.pos;
     }, { once: true });
-    v.addEventListener('playing', () => { onde.classList.add('vivo'); atualizaSom(); });
+    // Só aparece com imagem de verdade na tela: no celular, um vídeo num formato que ele não decodifica
+    // "toca" só o som, e a camada ficava preta por cima da capa.
+    const aparece = () => { onde.classList.add('vivo'); atualizaSom(); };
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(aparece);
+    else v.addEventListener('playing', () => { if (v.videoWidth > 0) aparece(); });
     v.addEventListener('error', () => { onde.classList.remove('vivo'); });
     v.src = url;
     onde.append(v);
@@ -1037,9 +1041,19 @@ function comeca(s) {
     if (!$('.banner > [data-som]')) area.insertAdjacentHTML('beforeend', '<button class="bt-som" data-som></button>');
     const acaba = () => { if (ativa && ativa.ondeBanner) { paraVideoPc(); area.classList.remove('com-video'); } };
     const yt = t.det && idYoutube(t.det.trailer);
-    const usaClipe = () => { const c = clipe(t, camada, true); if (c) { c.ondeBanner = true; ativa = c; clearTimeout(fimBanner); fimBanner = setTimeout(() => { if (ativa === c) acaba(); }, 45000); } return c; };
+    const usaClipe = () => {
+      const c = clipe(t, camada, true);
+      if (c) {
+        c.ondeBanner = true; ativa = c; clearTimeout(fimBanner);
+        fimBanner = setTimeout(() => { if (ativa === c) acaba(); }, 45000);
+        // Sem imagem em 8 s: desiste e volta para a capa, e o destaque segue girando.
+        setTimeout(() => { if (ativa === c && !camada.classList.contains('vivo')) { acaba(); window.seguraBanner = false; } }, 8000);
+      }
+      return c;
+    };
     window.seguraBanner = true;
-    if (yt) { const y = trailer(camada, yt, erro => { if (ativa !== y) return; paraVideoPc(); if (erro) { window.seguraBanner = true; usaClipe(); } else area.classList.remove('com-video'); }); y.ondeBanner = true; ativa = y; }
+    if (yt) { const y = trailer(camada, yt, erro => { if (ativa !== y) return; paraVideoPc(); if (erro) { window.seguraBanner = true; usaClipe(); } else area.classList.remove('com-video'); }); y.ondeBanner = true; ativa = y;
+      setTimeout(() => { if (ativa === y && !camada.classList.contains('vivo')) { paraVideoPc(); window.seguraBanner = true; if (!usaClipe()) { window.seguraBanner = false; area.classList.remove('com-video'); } } }, 8000); }
     else if (!usaClipe()) { window.seguraBanner = false; return; }
     area.classList.add('com-video');
     atualizaSom();
@@ -1219,10 +1233,10 @@ function comeca(s) {
   // ---------------------------------------------------------------- as telas do app
   const carregaScript = src => new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = erro; document.body.appendChild(sc); });
   // Os perfis vêm do banco: espera um pouco mais por eles (na segunda visita já estão guardados aqui).
-  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1798089263')).then(() => {
+  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1798115497')).then(() => {
     /* global Dados */
     Dados.abre = () => listaPronta.then(l => Dados.monta(l.c));
-    return carregaScript('app.js?v=1798089263');
+    return carregaScript('app.js?v=1798115497');
   }).catch(e => { console.error(e); aviso('Não deu para abrir o Europlay. Recarregue a página.', 1e9); });
 }
 })();
