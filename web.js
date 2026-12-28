@@ -83,7 +83,7 @@ const caixa = (() => {
 
 function baixaLista(url, avisa) {
   return new Promise((ok, erro) => {
-    const w = new Worker('lista.js?v=1798116078');
+    const w = new Worker('lista.js?v=1798421868');
     w.onmessage = ({ data }) => {
       if (data.lidos) avisa(data.lidos);
       else { w.terminate(); data.erro ? erro(Error(data.erro)) : ok(data.pronto); }
@@ -120,8 +120,27 @@ function semHttps(url) {
 }
 
 // ------------------------------------------------------------------ entrar
+/* A porta de entrada é https://europlay.site/entrar: ela confere o acesso no banco e manda a pessoa para cá com
+   a sessão em #entrar=<base64url do JSON>. O fragmento não vai a servidor nenhum e sai da barra na hora.
+   A tela de entrada antiga (abaixo) só aparece com ?local, para teste. */
+const PORTA = 'https://europlay.site/entrar';
+const LOCAL = new URLSearchParams(location.search).has('local');
+(() => {
+  const m = /^#entrar=([\w-]+)$/.exec(location.hash);
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  try {
+    const b = atob(m[1].replace(/-/g, '+').replace(/_/g, '/'));
+    const s = JSON.parse(new TextDecoder().decode(Uint8Array.from(b, c => c.charCodeAt(0))));
+    if (s && typeof s.usuario === 'string' && typeof s.lista === 'string' && /^https?:\/\//.test(s.lista)) {
+      const antes = JSON.parse(localStorage.getItem('ep_sessao') || 'null');
+      if (antes && antes.usuario !== s.usuario) { caixa.apaga('lista_' + antes.usuario); caixa.apaga('eps_' + antes.usuario); }
+      localStorage.setItem('ep_sessao', JSON.stringify({ usuario: s.usuario, lista: s.lista, chave: s.chave, nome: s.nome }));
+    }
+  } catch (e) { /* sessão estragada: segue sem */ }
+})();
 const sessao = JSON.parse(localStorage.getItem('ep_sessao') || 'null');
-if (sessao) comeca(sessao); else entrada();
+if (sessao) comeca(sessao); else if (LOCAL) entrada(); else location.replace(PORTA);
 
 function entrada(erro) {
   document.title = 'Entrar | Europlay';
@@ -161,16 +180,19 @@ function entrada(erro) {
   };
 }
 
-function sai(usuario) {
+/** bloqueado: o dono tirou o acesso no painel (a porta mostra o aviso). */
+function sai(usuario, bloqueado) {
   localStorage.removeItem('ep_sessao');
-  (usuario ? Promise.all([caixa.apaga('lista_' + usuario), caixa.apaga('eps_' + usuario)]) : Promise.resolve()).then(() => { location.hash = ''; location.reload(); });
+  (usuario ? Promise.all([caixa.apaga('lista_' + usuario), caixa.apaga('eps_' + usuario)]) : Promise.resolve()).then(() => {
+    if (LOCAL) { location.hash = ''; location.reload(); } else location.replace(PORTA + '?saiu=' + (bloqueado ? 'bloqueado' : '1'));
+  });
 }
 
 // ------------------------------------------------------------------ depois de entrar
 function comeca(s) {
   const credenciais = (() => { try { const u = new URL(s.lista); return { u: u.searchParams.get('username') || s.usuario, p: u.searchParams.get('password') || '', base: u.origin }; } catch (e) { return { u: s.usuario, p: '', base: '' }; } })();
   // Acesso tirado pelo dono: sai na próxima vez que abrir (sem internet, segue com o que tem).
-  banco('entra', { p_codigo: null, p_usuario: s.usuario, p_senha: credenciais.p }).then(r => { if (r === null) sai(s.usuario); }).catch(() => {});
+  banco('entra', { p_codigo: null, p_usuario: s.usuario, p_senha: credenciais.p }).then(r => { if (r === null) sai(s.usuario, true); }).catch(() => {});
 
   let lista = null;
   const listaPronta = (async () => {
@@ -1233,10 +1255,10 @@ function comeca(s) {
   // ---------------------------------------------------------------- as telas do app
   const carregaScript = src => new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = erro; document.body.appendChild(sc); });
   // Os perfis vêm do banco: espera um pouco mais por eles (na segunda visita já estão guardados aqui).
-  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1798116078')).then(() => {
+  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1798421868')).then(() => {
     /* global Dados */
     Dados.abre = () => listaPronta.then(l => Dados.monta(l.c));
-    return carregaScript('app.js?v=1798116078');
+    return carregaScript('app.js?v=1798421868');
   }).catch(e => { console.error(e); aviso('Não deu para abrir o Europlay. Recarregue a página.', 1e9); });
 }
 })();
