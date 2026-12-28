@@ -189,6 +189,11 @@ html.com-janela { overflow: hidden; }
 @keyframes jt-entra { from { opacity: 0; } }
 .jt-caixa { position: relative; width: min(54rem, 100%); margin: 0 auto; background: #14161d; border-radius: .7rem; overflow: hidden; box-shadow: 0 1rem 3rem rgb(0 0 0 / .6); animation: jt-sobe .25s ease-out; }
 @keyframes jt-sobe { from { transform: translateY(1.5rem) scale(.97); } }
+.janela-titulo.saindo { animation: jt-sai .26s ease-in forwards; pointer-events: none; }
+@keyframes jt-sai { to { opacity: 0; } }
+.janela-titulo.saindo .jt-caixa { animation: jt-desce .26s ease-in forwards; }
+@keyframes jt-desce { to { transform: translateY(1.5rem) scale(.97); } }
+@media (prefers-reduced-motion: reduce) { .janela-titulo, .jt-caixa { animation: none !important; } }
 .jt-fecha { position: absolute; top: 1rem; right: 1rem; z-index: 4; background: #14161d; border-color: transparent; }
 .jt-midia { position: relative; aspect-ratio: 16 / 9; background: #0c0d12; overflow: hidden; }
 .jt-fundo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -263,13 +268,23 @@ html.com-janela { overflow: hidden; }
 
 /* Nome comprido (o adulto quase sempre é) fica pequeno, em até 3 linhas. */
 @media (max-width: 760px) {
-  .janela-titulo { padding: 0; background: #14161d; }
-  .jt-caixa { width: 100%; min-height: 100%; border-radius: 0; box-shadow: none; }
-  .jt-fecha { top: .7rem; right: .7rem; background: rgb(20 22 29 / .8); }
-  .jt-topo { left: 1rem; right: 1rem; bottom: .9rem; }
-  .jt-nome { font-size: clamp(1.4rem, 7vw, 2rem); margin-bottom: .7rem; }
-  .jt-assistir { min-height: 2.5rem; padding: 0 1.2rem 0 .9rem; font-size: 1rem; }
-  .jt-midia > .bt-som { left: .7rem; right: auto; top: .7rem; bottom: auto; }
+  /* No celular a janela sobe de baixo como uma folha, com o fundo escurecido aparecendo em cima;
+     o nome e os botões ficam embaixo do vídeo, não por cima dele. */
+  .janela-titulo { padding: max(2.6rem, calc(env(safe-area-inset-top) + 1.6rem)) 0 0; background: rgb(0 0 0 / .62); overscroll-behavior: contain; }
+  .jt-caixa { width: 100%; min-height: 100%; border-radius: 1rem 1rem 0 0; box-shadow: 0 -.5rem 2rem rgb(0 0 0 / .5); animation: jt-folha .42s cubic-bezier(.32, .72, 0, 1); }
+  @keyframes jt-folha { from { transform: translateY(100%); } }
+  .janela-titulo.saindo .jt-caixa { animation: jt-folha-sai .26s cubic-bezier(.4, 0, 1, 1) forwards; }
+  @keyframes jt-folha-sai { to { transform: translateY(100%); } }
+  .jt-fecha { top: .6rem; right: .6rem; background: rgb(20 22 29 / .75); }
+  .jt-midia { aspect-ratio: auto; padding-top: 56.25%; overflow: visible; background: none; }
+  .jt-fundo, .jt-video, .jt-midia::after { inset: 0 0 auto; height: auto; aspect-ratio: 16 / 9; }
+  .jt-fundo { background: #0c0d12; }
+  .jt-midia::after { background: linear-gradient(transparent 60%, #14161d 100%); }
+  .jt-topo { position: relative; left: auto; right: auto; bottom: auto; padding: .5rem 1rem 0; }
+  .jt-nome { font-size: clamp(1.4rem, 7vw, 2rem); margin-bottom: .8rem; text-shadow: none; }
+  .jt-acoes { flex-wrap: wrap; }
+  .jt-assistir { flex: 1 1 100%; justify-content: center; min-height: 2.8rem; padding: 0 1.2rem 0 .9rem; font-size: 1.05rem; }
+  .jt-midia > .bt-som { left: auto; right: .7rem; top: calc(56.25vw - 3.1rem); bottom: auto; width: 2.3rem; height: 2.3rem; }
   .jt-corpo { grid-template-columns: 1fr; gap: .8rem; padding: .6rem 1rem 1.2rem; }
   .jt-sinopse { font-size: .98rem; }
   .jt-eps, .jt-parecidos { padding: 0 1rem 1.4rem; }

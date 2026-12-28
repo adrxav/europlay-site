@@ -83,7 +83,7 @@ const caixa = (() => {
 
 function baixaLista(url, avisa) {
   return new Promise((ok, erro) => {
-    const w = new Worker('lista.js?v=1798428915');
+    const w = new Worker('lista.js?v=1798429198');
     w.onmessage = ({ data }) => {
       if (data.lidos) avisa(data.lidos);
       else { w.terminate(); data.erro ? erro(Error(data.erro)) : ok(data.pronto); }
@@ -1197,7 +1197,10 @@ function comeca(s) {
   function fechaJanela(daHistoria) {
     if (!modal) return;
     if (ativa && ativa.ondeJanela) paraVideoPc();
-    modal.remove(); modal = null;
+    // Sai descendo (no celular desce a folha inteira) em vez de sumir de uma vez.
+    const sai = modal; modal = null;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) sai.remove();
+    else { sai.classList.add('saindo'); setTimeout(() => sai.remove(), 270); }
     document.documentElement.classList.remove('com-janela');
     if (E().retomaAd && !tocando()) E().retomaAd();
     if (bannerId.startsWith('parou:')) bannerId = bannerId.slice(6) === bannerId ? '' : 'parou:' + bannerId.slice(6);
@@ -1255,10 +1258,10 @@ function comeca(s) {
   // ---------------------------------------------------------------- as telas do app
   const carregaScript = src => new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = erro; document.body.appendChild(sc); });
   // Os perfis vêm do banco: espera um pouco mais por eles (na segunda visita já estão guardados aqui).
-  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1798428915')).then(() => {
+  Promise.race([primeira, new Promise(ok => setTimeout(ok, perfisDoApp().length ? 0 : 10000))]).then(quemAssiste).then(usaPerfil).then(() => carregaScript('dados.js?v=1798429198')).then(() => {
     /* global Dados */
     Dados.abre = () => listaPronta.then(l => Dados.monta(l.c));
-    return carregaScript('app.js?v=1798428915');
+    return carregaScript('app.js?v=1798429198');
   }).catch(e => { console.error(e); aviso('Não deu para abrir o Europlay. Recarregue a página.', 1e9); });
 }
 })();
