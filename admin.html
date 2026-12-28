@@ -119,6 +119,12 @@
   .item-hist .barra { grid-column: 1 / -1; height: .2rem; border-radius: 9rem; background: rgb(255 255 255 / .1); overflow: hidden; }
   .item-hist .barra i { display: block; height: 100%; background: var(--verm); }
   .nada { color: var(--cinza); font-size: .88rem; margin: 0; }
+  /* escolha da imagem do cliente */
+  .fotos { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .45rem; }
+  .fotos button { padding: 0; border: 2px solid transparent; border-radius: .7rem; background: none; aspect-ratio: 1; transition: transform .12s, border-color .12s; }
+  .fotos button img { width: 100%; height: 100%; display: block; border-radius: .55rem; }
+  .fotos button:hover { transform: scale(1.06); }
+  .fotos button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 3px var(--verm); }
   .toast { position: fixed; z-index: 40; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: var(--osso); color: #000; font-weight: 700; padding: .7rem 1.2rem; border-radius: 9rem; box-shadow: 0 10px 30px rgb(0 0 0 / .4); max-width: calc(100% - 2rem); text-align: center; }
 </style>
 </head>
@@ -145,6 +151,8 @@
           <label for="lista">Link M3U do cliente</label>
           <textarea class="campo" id="lista" spellcheck="false" placeholder="http://servidor/get.php?username=...&amp;password=...&amp;type=m3u_plus"></textarea>
           <label for="nome">Nome do cliente (opcional)</label><input class="campo" id="nome" autocomplete="off" placeholder="Ex.: João da Silva">
+          <label id="rotulo-fotos">Imagem do cliente</label>
+          <div class="fotos" id="fotos-novo" role="group" aria-labelledby="rotulo-fotos"></div>
           <button class="bt cor">Liberar acesso</button>
         </form>
         <div class="ok" id="resultado" hidden></div>
@@ -188,8 +196,19 @@ function haQuanto(d) {
   return 'em ' + new Date(d).toLocaleDateString('pt-BR');
 }
 const inicial = c => esc(((c.nome || c.usuario || '?').trim()[0] || '?').toUpperCase());
-// Foto que o cliente escolheu no app (0 a 7); sem ela, a inicial do nome.
-const foto = c => c.avatar != null && /^[0-7]$/.test(String(c.avatar)) ? `<img class="inicial com-foto" src="avatares/${c.avatar}.png" alt="">` : `<span class="inicial">${inicial(c)}</span>`;
+// Imagens que dá para escolher para o cliente (avatares/0.png a 11.png). A do
+// cliente vem do banco em `foto`: a escolhida aqui no painel ou, sem ela, a do
+// primeiro perfil que ele criou no player. Sem nenhuma, a inicial do nome.
+const FOTOS = 12;
+const fotoOk = f => Number.isInteger(f) && f >= 0 && f < FOTOS;
+const foto = c => fotoOk(c.foto) ? `<img class="inicial com-foto" src="avatares/${c.foto}.png" alt="">` : `<span class="inicial">${inicial(c)}</span>`;
+const sorteia = () => Math.floor(Math.random() * FOTOS);
+// Grade de escolha: um botão por imagem, marcado o da `atual`.
+const grade = atual => Array.from({ length: FOTOS }, (_, i) => `<button type="button" data-foto="${i}" aria-pressed="${i === atual}" aria-label="Imagem ${i + 1}"><img src="avatares/${i}.png" alt=""></button>`).join('');
+let fotoNovo = sorteia();
+const desenhaFotosNovo = () => { $('#fotos-novo').innerHTML = grade(fotoNovo); };
+$('#fotos-novo').onclick = e => { const b = e.target.closest('[data-foto]'); if (b) { fotoNovo = +b.dataset.foto; desenhaFotosNovo(); } };
+desenhaFotosNovo();
 function avisa(t) { const a = $('#toast'); a.textContent = t; a.hidden = false; clearTimeout(avisa.r); avisa.r = setTimeout(() => { a.hidden = true; }, 2400); }
 function copia(t, ok = 'Copiado!') { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => avisa(ok), () => prompt('Copie:', t)); }
 const mensagem = c => `Seu acesso ao Europlay no computador está liberado!\nEntre em ${site}\nCódigo de acesso: ${c}`;
@@ -277,6 +296,8 @@ async function detalhe(usuario) {
         <button class="bt leve" data-acao="novo">Gerar código novo</button>
         <button class="bt ${d.ativo ? 'perigo' : 'leve'}" data-acao="liga">${d.ativo ? 'Bloquear acesso' : 'Liberar acesso'}</button>
       </div>
+      <div class="secao"><h3>Imagem do cliente</h3><div class="fotos" id="fotos-cliente">${grade(d.foto)}</div>
+        ${fotoOk(d.escolhida) ? '' : fotoOk(d.foto) ? '<p class="nada" style="margin-top:.5rem">Agora mostra a imagem do perfil dele no player. Escolha uma para fixar.</p>' : ''}</div>
       <div class="secao"><h3>Nome do cliente</h3><form class="linha-edita" id="f-nome"><input class="campo" id="novo-nome" value="${esc(d.nome)}" placeholder="Sem nome" autocomplete="off"><button class="bt leve">Salvar</button></form></div>
       <dl class="ficha">
         <div><dt>Código de acesso</dt><dd><code>${esc(d.codigo)}</code></dd></div>
@@ -301,6 +322,12 @@ async function detalhe(usuario) {
     const aba = e.target.closest('[data-aba]');
     if (aba) { const p = aba.closest('.perfil'); p.querySelectorAll('[data-aba]').forEach(b => b.setAttribute('aria-pressed', b === aba)); p.querySelectorAll('[data-lista]').forEach(l => { l.hidden = l.dataset.lista !== aba.dataset.aba; }); return; }
     if (e.target.closest('[data-fecha]')) return fecha();
+    const ft = e.target.closest('#fotos-cliente [data-foto]');
+    if (ft) {
+      const ok = await banco('admin_edita', { p_segredo: segredo, p_usuario: d.usuario, p_foto: +ft.dataset.foto }).catch(() => false);
+      if (ok) { avisa('Imagem salva'); await mostra(); detalhe(d.usuario); } else avisa('Não consegui salvar.');
+      return;
+    }
     const b = e.target.closest('[data-acao]');
     if (!b) return;
     const a = b.dataset.acao;
@@ -345,13 +372,13 @@ $('#f-ativa').onsubmit = async e => {
   const lista = $('#lista').value.trim(), nome = $('#nome').value.trim();
   if (!/^https?:\/\//i.test(lista)) { err.hidden = false; err.textContent = 'Cole o link M3U completo, começando com http.'; return; }
   try {
-    const r = await banco('admin_ativa', { p_segredo: segredo, p_lista: lista, p_nome: nome });
+    const r = await banco('admin_ativa', { p_segredo: segredo, p_lista: lista, p_nome: nome, p_foto: fotoNovo });
     if (r.erro) { err.hidden = false; err.textContent = r.erro === 'lista' ? 'Não achei usuário e senha nesse link. Ele precisa ter username= e password=.' : 'A senha do painel mudou. Recarregue a página.'; return; }
     ok.hidden = false;
     ok.innerHTML = `<span>Acesso liberado para <strong>${esc(nome || r.usuario)}</strong>. Código:</span><span class="codigo-grande">${esc(r.codigo)}</span>
       <span>Site: <a href="${esc(site)}" target="_blank" rel="noopener">${esc(site)}</a></span><button class="bt cor" id="copia" type="button">Copiar mensagem para o cliente</button>`;
     $('#copia').onclick = () => copia(mensagem(r.codigo), 'Mensagem copiada');
-    $('#lista').value = ''; $('#nome').value = '';
+    $('#lista').value = ''; $('#nome').value = ''; fotoNovo = sorteia(); desenhaFotosNovo();
     mostra();
   } catch (x) { err.hidden = false; err.textContent = 'Sem conexão. Tente de novo.'; }
 };
